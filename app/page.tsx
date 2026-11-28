@@ -14,32 +14,6 @@ import {
 import type { DelabelRole } from '@/lib/session';
 
 const SESSION_VERIFY_TIMEOUT_MS = 10_000;
-const DEMO_WALLET_ADDRESSES = [
-  'BXs7ZC9F61pLsJN1CaVZgq4XESVRyFgjSfkSGMmvNnAz',
-  'BozKh85eHM1838973hksJsjQmBaeG6UP6XBGagNBGGLt',
-  'CyWGM25ENSHw2K27tpxj5VBF95qbpfyoi6FVDFktYSTn',
-  '89FP8tA8aAaQJYafvd1nLLk4VjaVUiJ55Rb5g22eaUvi',
-  'BdsEf5UJj91U2M8VpccakqwHN8MScJSTpdUk5Hkfm93L',
-  'ETERon72z1R2rVCXYQX8p9Vdb4hJrkVyf37xqxCBvRiU',
-  '7ivK9QP24BgWxdUgHKTTBrSpNzxkxkyaPJoaevJ6aHRd',
-  'GVDNdKg1E1MMZ962vSsi1bcqjx2MwgTwJBS4D7jRvraw',
-  'WKS6TGZc2agzzFEf4xs2BxCRcsrDkoByrfaxGmMcn9s',
-  '3ddb3TKtSEdpPQpNwhvfVftvY5nzV9Tzc9gkq8CEQeX5',
-  'hf4ZcnNhasHYG2dTcCBNvZy5B8yWHme4zLjeLHhTh9G',
-  '5Yy89f4CnvuVK8YCxwKcjELWHMKT9H8qRz992cg1FKiA',
-  '5CT56275LFUU7HWfvNPiQSVfvWVSncvBYDDDq9ciBdyK',
-  '5dCeybuRn9TKsPrcW7TuMuNA84AxPtUakospjN2aDZA1',
-  'BkG3xAFvyxoNx7N9ptjJ1DFqcaZp1KDCGdPGNzK1fb2p',
-  '3t6Jsf1TUTBN22nGE3CbdcDsucNFvEKLkZmLqfj1Fa9g',
-  'AQs6xr2cgqCvcxU7C7PKcUmcmPX5CnHhoKf2sDoNYhvq',
-  '7n85B47RbNYVmSwPEotukLVuD9UNibGH7MyFz6KT7E9N',
-  'DD85igR8jKpvSc1Skhxj5txdc9scKqrrcakiALEXmK56',
-  'HqFZc8Uw5xB2zZcE1pfwXwSaPZdPAqQWQAEMrWXKEP5f',
-  '6DJsVHCwXv8MLVXESZdftMEvqpjVxdsWgUUT1r4Vz1qm',
-  '8ozWqYBbscHL4E4KDse7XeWsqWHTmjTXK9ZKq8LNYQVf',
-  '7fhUi27SCmPDh2gRKi29kHx7Q3Yyx1QSUiGJmySyqVFZ',
-  '5Q3JyoKMdv6KcjZjUT2K5Tj3mcPk4z5kUUobGBXF1XGE',
-];
 
 export default function LoginPage() {
   const router = useRouter();
@@ -52,6 +26,8 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false);
   const [loadingDemo, setLoadingDemo] = useState(false);
   const [demoError, setDemoError] = useState('');
+  const [loadingEnterprise, setLoadingEnterprise] = useState(false);
+  const [enterpriseEntryError, setEnterpriseEntryError] = useState('');
   const [error, setError] = useState('');
 
   useEffect(() => {
@@ -110,7 +86,7 @@ export default function LoginPage() {
   const signInContributor = async (displayName: string, walletAddress: string) => {
     const res = await api.login(displayName, walletAddress);
     saveContributorSession(res.user);
-    window.location.href = '/work';
+    window.location.assign('/work');
   };
 
   const handleLogin = async (e: React.FormEvent) => {
@@ -142,9 +118,9 @@ export default function LoginPage() {
     setDemoError('');
     setError('');
     try {
-      const demoName = `Alex_${Math.floor(100 + Math.random() * 900)}`;
-      const publicKey = DEMO_WALLET_ADDRESSES[Math.floor(Math.random() * DEMO_WALLET_ADDRESSES.length)];
-      await signInContributor(demoName, publicKey);
+      const res = await api.loginDemo();
+      saveContributorSession(res.user);
+      window.location.assign('/work');
     } catch (err: unknown) {
       setDemoError(err instanceof Error ? err.message : 'Could not start the demo contributor.');
     } finally {
@@ -170,7 +146,7 @@ export default function LoginPage() {
       setSessionRole('enterprise');
       setCheckingSession(false);
       setCurrentUser(null);
-      window.location.href = '/company';
+      window.location.assign('/company');
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Could not open the enterprise workspace.');
     } finally {
@@ -180,7 +156,8 @@ export default function LoginPage() {
 
   const handleEnterpriseEntry = async () => {
     setLoading(true);
-    setError('');
+    setLoadingEnterprise(true);
+    setEnterpriseEntryError('');
     try {
       let companyId = Number(localStorage.getItem('delabel_company_id')) || 1;
       try {
@@ -196,10 +173,11 @@ export default function LoginPage() {
       setSessionRole('enterprise');
       setCheckingSession(false);
       setCurrentUser(null);
-      window.location.href = '/company';
+      window.location.assign('/company');
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Could not open the enterprise sandbox.');
+      setEnterpriseEntryError(err instanceof Error ? err.message : 'Could not open the enterprise sandbox.');
     } finally {
+      setLoadingEnterprise(false);
       setLoading(false);
     }
   };
@@ -263,7 +241,7 @@ export default function LoginPage() {
             <div className="relative py-1 text-center text-[11px] font-medium uppercase tracking-wide text-slate-400">
               <span className="bg-white px-2">or try instantly</span>
             </div>
-            <button onClick={handleDemoContributor} disabled={loading} className="w-full rounded-lg bg-indigo-600 py-3 text-sm font-bold text-white shadow-sm hover:bg-indigo-700 disabled:opacity-50">
+            <button type="button" onClick={handleDemoContributor} disabled={loading} className="w-full rounded-lg bg-indigo-600 py-3 text-sm font-bold text-white shadow-sm hover:bg-indigo-700 disabled:opacity-50">
               {loadingDemo ? 'Creating demo account...' : '1-Click Demo Contributor'}
             </button>
             {demoError && (
@@ -308,9 +286,14 @@ export default function LoginPage() {
                 <span className="rounded-full bg-violet-50 px-2.5 py-1">Live verification</span>
               </div>
             </div>
-            <button onClick={handleEnterpriseEntry} disabled={loading} className="mt-auto w-full rounded-lg bg-violet-700 py-3 text-sm font-bold text-white shadow-sm hover:bg-violet-800 disabled:opacity-50">
-              Enter Enterprise Sandbox
+            <button type="button" onClick={handleEnterpriseEntry} disabled={loading} className="mt-auto w-full rounded-lg bg-violet-700 py-3 text-sm font-bold text-white shadow-sm hover:bg-violet-800 disabled:opacity-50">
+              {loadingEnterprise ? 'Opening Enterprise Sandbox...' : 'Enter Enterprise Sandbox'}
             </button>
+            {enterpriseEntryError && (
+              <div role="alert" className="mt-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-800">
+                {enterpriseEntryError}
+              </div>
+            )}
           </section>
         </div>
       ) : null}

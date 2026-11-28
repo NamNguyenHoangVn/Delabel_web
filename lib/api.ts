@@ -29,6 +29,13 @@ export const api = {
     });
   },
 
+  async loginDemo(): Promise<{ user: LoginUser }> {
+    return request('/api/login', {
+      method: 'POST',
+      body: JSON.stringify({ demo: true }),
+    });
+  },
+
   async getMe(user_id: number, signal?: AbortSignal): Promise<{ user: User }> {
     return request(`/api/me?user_id=${user_id}`, { signal });
   },

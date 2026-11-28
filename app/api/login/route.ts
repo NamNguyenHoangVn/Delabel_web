@@ -1,3 +1,5 @@
+import { randomInt } from 'node:crypto';
+import { Keypair } from '@solana/web3.js';
 import { NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import type { UserRow } from '@/lib/db';
@@ -8,6 +10,31 @@ export async function POST(req: Request) {
     if (!body || typeof body !== 'object') {
       return NextResponse.json({ error: 'Request body must be an object.' }, { status: 400 });
     }
+
+    if (body.demo === true) {
+      const name = `Alex_${randomInt(100, 1000)}`;
+      const keypair = await Keypair.generate();
+      const wallet_address = keypair.publicKey.toBase58();
+      const user = db.transaction(() => {
+        const info = db.prepare(`
+          INSERT INTO users (name, wallet_address, tier, score, answered_count, streak, total_earned, redeemed)
+          VALUES (?, ?, 'newbie', 0, 0, 0, 0, 0)
+        `).run(name, wallet_address);
+        const created = db.prepare('SELECT * FROM users WHERE id = ?')
+          .get(Number(info.lastInsertRowid)) as UserRow | undefined;
+        if (!created) throw new Error('Demo contributor account could not be loaded after creation.');
+        return created;
+      })();
+
+      return NextResponse.json({
+        user: {
+          ...user,
+          wallet: user.wallet_address,
+          balance: user.total_earned,
+        },
+      });
+    }
+
     const name = typeof body.name === 'string' ? body.name.trim() : '';
     const wallet_address = typeof body.wallet_address === 'string' ? body.wallet_address.trim() : '';
     if (!name || !wallet_address) {
