@@ -9,6 +9,7 @@ import {
 const IS_MOCK = process.env.NEXT_PUBLIC_MOCK === '1';
 
 type ApiPath = `/api/${string}`;
+type LoginUser = User & { wallet: string; balance: number };
 
 async function request<T>(url: ApiPath, options?: RequestInit): Promise<T> {
   const res = await fetch(url, {
@@ -21,7 +22,7 @@ async function request<T>(url: ApiPath, options?: RequestInit): Promise<T> {
 }
 
 export const api = {
-  async login(name: string, wallet_address: string): Promise<{ user: User }> {
+  async login(name: string, wallet_address: string): Promise<{ user: LoginUser }> {
     return request('/api/login', {
       method: 'POST',
       body: JSON.stringify({ name, wallet_address }),

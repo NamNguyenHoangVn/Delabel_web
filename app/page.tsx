@@ -14,24 +14,32 @@ import {
 import type { DelabelRole } from '@/lib/session';
 
 const SESSION_VERIFY_TIMEOUT_MS = 10_000;
-
-function createBase58PublicKey(): string {
-  const bytes = crypto.getRandomValues(new Uint8Array(32));
-  let value = BigInt(0);
-  for (const byte of bytes) value = (value << BigInt(8)) | BigInt(byte);
-
-  const alphabet = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
-  const base = BigInt(58);
-  let encoded = '';
-  while (value > BigInt(0)) {
-    const remainder = Number(value % base);
-    encoded = alphabet[remainder] + encoded;
-    value /= base;
-  }
-  let leadingZeroes = 0;
-  while (leadingZeroes < bytes.length && bytes[leadingZeroes] === 0) leadingZeroes++;
-  return '1'.repeat(leadingZeroes) + encoded;
-}
+const DEMO_WALLET_ADDRESSES = [
+  'BXs7ZC9F61pLsJN1CaVZgq4XESVRyFgjSfkSGMmvNnAz',
+  'BozKh85eHM1838973hksJsjQmBaeG6UP6XBGagNBGGLt',
+  'CyWGM25ENSHw2K27tpxj5VBF95qbpfyoi6FVDFktYSTn',
+  '89FP8tA8aAaQJYafvd1nLLk4VjaVUiJ55Rb5g22eaUvi',
+  'BdsEf5UJj91U2M8VpccakqwHN8MScJSTpdUk5Hkfm93L',
+  'ETERon72z1R2rVCXYQX8p9Vdb4hJrkVyf37xqxCBvRiU',
+  '7ivK9QP24BgWxdUgHKTTBrSpNzxkxkyaPJoaevJ6aHRd',
+  'GVDNdKg1E1MMZ962vSsi1bcqjx2MwgTwJBS4D7jRvraw',
+  'WKS6TGZc2agzzFEf4xs2BxCRcsrDkoByrfaxGmMcn9s',
+  '3ddb3TKtSEdpPQpNwhvfVftvY5nzV9Tzc9gkq8CEQeX5',
+  'hf4ZcnNhasHYG2dTcCBNvZy5B8yWHme4zLjeLHhTh9G',
+  '5Yy89f4CnvuVK8YCxwKcjELWHMKT9H8qRz992cg1FKiA',
+  '5CT56275LFUU7HWfvNPiQSVfvWVSncvBYDDDq9ciBdyK',
+  '5dCeybuRn9TKsPrcW7TuMuNA84AxPtUakospjN2aDZA1',
+  'BkG3xAFvyxoNx7N9ptjJ1DFqcaZp1KDCGdPGNzK1fb2p',
+  '3t6Jsf1TUTBN22nGE3CbdcDsucNFvEKLkZmLqfj1Fa9g',
+  'AQs6xr2cgqCvcxU7C7PKcUmcmPX5CnHhoKf2sDoNYhvq',
+  '7n85B47RbNYVmSwPEotukLVuD9UNibGH7MyFz6KT7E9N',
+  'DD85igR8jKpvSc1Skhxj5txdc9scKqrrcakiALEXmK56',
+  'HqFZc8Uw5xB2zZcE1pfwXwSaPZdPAqQWQAEMrWXKEP5f',
+  '6DJsVHCwXv8MLVXESZdftMEvqpjVxdsWgUUT1r4Vz1qm',
+  '8ozWqYBbscHL4E4KDse7XeWsqWHTmjTXK9ZKq8LNYQVf',
+  '7fhUi27SCmPDh2gRKi29kHx7Q3Yyx1QSUiGJmySyqVFZ',
+  '5Q3JyoKMdv6KcjZjUT2K5Tj3mcPk4z5kUUobGBXF1XGE',
+];
 
 export default function LoginPage() {
   const router = useRouter();
@@ -42,11 +50,13 @@ export default function LoginPage() {
   const [sessionRole, setSessionRole] = useState<DelabelRole | null>(null);
   const [checkingSession, setCheckingSession] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [loadingDemo, setLoadingDemo] = useState(false);
+  const [demoError, setDemoError] = useState('');
   const [error, setError] = useState('');
 
   useEffect(() => {
     const savedRole = localStorage.getItem('delabel_role');
-    const savedUserId = localStorage.getItem('delabel_user_id');
+    const savedUserId = localStorage.getItem('delabel_user_id') || localStorage.getItem('user_id');
     const savedCompanyId = localStorage.getItem('delabel_company_id');
     if (!savedRole && !savedUserId && !savedCompanyId) return;
 
@@ -61,6 +71,7 @@ export default function LoginPage() {
             throw new Error('Invalid contributor session.');
           }
           const res = await api.getMe(userId, controller.signal);
+          saveContributorSession(res.user);
           setCurrentUser(res.user);
           setSessionRole('contributor');
         } else if (savedRole === 'enterprise' && savedCompanyId && !savedUserId) {
@@ -99,10 +110,7 @@ export default function LoginPage() {
   const signInContributor = async (displayName: string, walletAddress: string) => {
     const res = await api.login(displayName, walletAddress);
     saveContributorSession(res.user);
-    setSessionRole('contributor');
-    setCheckingSession(false);
-    setCurrentUser(res.user);
-    router.push('/work');
+    window.location.href = '/work';
   };
 
   const handleLogin = async (e: React.FormEvent) => {
@@ -130,14 +138,17 @@ export default function LoginPage() {
 
   const handleDemoContributor = async () => {
     setLoading(true);
+    setLoadingDemo(true);
+    setDemoError('');
     setError('');
     try {
       const demoName = `Alex_${Math.floor(100 + Math.random() * 900)}`;
-      const publicKey = createBase58PublicKey();
+      const publicKey = DEMO_WALLET_ADDRESSES[Math.floor(Math.random() * DEMO_WALLET_ADDRESSES.length)];
       await signInContributor(demoName, publicKey);
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Could not start the demo contributor.');
+      setDemoError(err instanceof Error ? err.message : 'Could not start the demo contributor.');
     } finally {
+      setLoadingDemo(false);
       setLoading(false);
     }
   };
@@ -159,7 +170,7 @@ export default function LoginPage() {
       setSessionRole('enterprise');
       setCheckingSession(false);
       setCurrentUser(null);
-      router.push('/company');
+      window.location.href = '/company';
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Could not open the enterprise workspace.');
     } finally {
@@ -185,7 +196,7 @@ export default function LoginPage() {
       setSessionRole('enterprise');
       setCheckingSession(false);
       setCurrentUser(null);
-      router.push('/company');
+      window.location.href = '/company';
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Could not open the enterprise sandbox.');
     } finally {
@@ -253,8 +264,13 @@ export default function LoginPage() {
               <span className="bg-white px-2">or try instantly</span>
             </div>
             <button onClick={handleDemoContributor} disabled={loading} className="w-full rounded-lg bg-indigo-600 py-3 text-sm font-bold text-white shadow-sm hover:bg-indigo-700 disabled:opacity-50">
-              1-Click Demo Contributor
+              {loadingDemo ? 'Creating demo account...' : '1-Click Demo Contributor'}
             </button>
+            {demoError && (
+              <div role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-800">
+                {demoError}
+              </div>
+            )}
           </section>
 
           <section className="flex flex-col rounded-2xl border border-slate-200 bg-slate-50 p-5 shadow-sm sm:p-6">
