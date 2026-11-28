@@ -1,5 +1,7 @@
 import { NextResponse } from 'next/server';
 import { db, getUserById } from '@/lib/db';
+import type { UserRow } from '@/lib/db';
+import { rankContributors } from '@/lib/leaderboard';
 import { rewardUserForSample } from '@/lib/solana';
 
 interface SampleFull {
@@ -15,22 +17,13 @@ interface SampleFull {
 }
 
 function getRewardAmount(userId: number): number {
-  const users = db.prepare('SELECT id, tier, score, answered_count FROM users').all() as Array<{
-    id: number;
-    tier: 'newbie' | 'trusted';
-    score: number;
-    answered_count: number;
-  }>;
-  const topThreeIds = users
-    .map((u) => ({
-      id: u.id,
-      rankValue: Math.pow(u.score, 3) * Math.log(1 + u.answered_count),
-    }))
-    .sort((a, b) => b.rankValue - a.rankValue)
-    .slice(0, 3)
-    .map((u) => u.id);
-  const currentUser = users.find((u) => u.id === userId);
-  return currentUser?.tier === 'trusted' && topThreeIds.includes(userId) ? 0.0015 : 0.001;
+  const users = db.prepare('SELECT * FROM users').all() as UserRow[];
+  const currentUser = rankContributors(users).find((user) => user.id === userId);
+  return currentUser?.tier === 'trusted' &&
+    currentUser.rank <= 3 &&
+    currentUser.answered_count > 0
+    ? 0.0015
+    : 0.001;
 }
 
 function applyScoreUpdate(userId: number, isCorrect: boolean) {

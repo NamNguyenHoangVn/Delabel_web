@@ -47,6 +47,7 @@ export interface AnswerResponse {
 export interface LeaderboardRow {
   rank: number;
   user_id: number;
+  name: string;
   display: string;
   tier: Tier;
   score: number;

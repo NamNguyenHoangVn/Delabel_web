@@ -71,7 +71,7 @@ export const api = {
     });
   },
 
-  async getLeaderboard(): Promise<{ rows: LeaderboardRow[] }> {
+  async getLeaderboard(): Promise<{ users: LeaderboardRow[] }> {
     return request('/api/leaderboard');
   },
 
