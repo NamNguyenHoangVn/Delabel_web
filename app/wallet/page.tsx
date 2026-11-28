@@ -25,11 +25,17 @@ export default function WalletPage() {
 
   useEffect(() => {
     const saved = localStorage.getItem('delabel_user_id');
-    if (!saved) {
+    const userId = Number(saved);
+    if (
+      localStorage.getItem('delabel_role') !== 'contributor' ||
+      !saved ||
+      !Number.isInteger(userId) ||
+      userId <= 0
+    ) {
       router.replace('/');
       return;
     }
-    void Promise.resolve().then(() => loadUser(Number(saved)));
+    void Promise.resolve().then(() => loadUser(userId));
   }, [loadUser, router]);
 
   if (!user) return <div className="py-12 text-center text-sm text-slate-400">Loading wallet…</div>;

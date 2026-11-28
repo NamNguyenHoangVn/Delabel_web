@@ -4,6 +4,14 @@ import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { api } from '@/lib/api';
 import { User } from '@/types/delabel';
+import {
+  clearDelabelSession,
+  getDelabelRole,
+  SESSION_CHANGE_EVENT,
+  saveContributorSession,
+  saveEnterpriseSession,
+} from '@/lib/session';
+import type { DelabelRole } from '@/lib/session';
 
 function createBase58PublicKey(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(32));
@@ -28,23 +36,53 @@ export default function LoginPage() {
   const [name, setName] = useState('');
   const [wallet, setWallet] = useState('');
   const [currentUser, setCurrentUser] = useState<User | null>(null);
+  const [sessionRole, setSessionRole] = useState<DelabelRole | null>(null);
+  const [sessionResolved, setSessionResolved] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
   useEffect(() => {
-    const savedId = localStorage.getItem('delabel_user_id');
-    if (savedId) {
-      api.getMe(Number(savedId))
-        .then((res) => setCurrentUser(res.user))
-        .catch(() => localStorage.removeItem('delabel_user_id'));
+    let role = getDelabelRole();
+    const savedUserId = localStorage.getItem('delabel_user_id');
+    const savedCompanyId = localStorage.getItem('delabel_company_id');
+    const userId = Number(savedUserId);
+    const companyId = Number(savedCompanyId);
+    if (
+      (role === 'contributor' && (!savedUserId || !Number.isInteger(userId) || userId <= 0)) ||
+      (role === 'enterprise' && (!savedCompanyId || !Number.isInteger(companyId) || companyId <= 0))
+    ) {
+      clearDelabelSession();
+      role = null;
     }
+    const resolvedRole = role;
+    void Promise.resolve().then(() => {
+      setSessionRole(resolvedRole);
+      setSessionResolved(true);
+    });
+    if (resolvedRole === 'contributor') {
+      api.getMe(userId)
+        .then((res) => setCurrentUser(res.user))
+        .catch(() => clearDelabelSession());
+    }
+  }, []);
+
+  useEffect(() => {
+    const syncSession = () => {
+      const role = getDelabelRole();
+      setSessionRole(role);
+      setSessionResolved(true);
+      if (role !== 'contributor') setCurrentUser(null);
+    };
+    window.addEventListener(SESSION_CHANGE_EVENT, syncSession);
+    return () => window.removeEventListener(SESSION_CHANGE_EVENT, syncSession);
   }, []);
 
   const signInContributor = async (displayName: string, walletAddress: string) => {
     const res = await api.login(displayName, walletAddress);
-    localStorage.setItem('delabel_user_id', String(res.user.id));
-    localStorage.setItem('delabel_user', JSON.stringify(res.user));
-    window.dispatchEvent(new Event('delabel-user-updated'));
+    saveContributorSession(res.user);
+    setSessionRole('contributor');
+    setSessionResolved(true);
+    setCurrentUser(res.user);
     router.push('/work');
   };
 
@@ -99,19 +137,16 @@ export default function LoginPage() {
         await api.fundCompany(companyId, 10);
       }
       localStorage.setItem('delabel_company_id', String(companyId));
+      saveEnterpriseSession(companyId);
+      setSessionRole('enterprise');
+      setSessionResolved(true);
+      setCurrentUser(null);
       router.push('/company');
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Could not open the enterprise sandbox.');
     } finally {
       setLoading(false);
     }
-  };
-
-  const handleLogout = () => {
-    localStorage.removeItem('delabel_user_id');
-    localStorage.removeItem('delabel_user');
-    setCurrentUser(null);
-    window.dispatchEvent(new Event('delabel-user-updated'));
   };
 
   return (
@@ -124,69 +159,80 @@ export default function LoginPage() {
         </p>
       </div>
 
-      {currentUser && (
+      {sessionRole === 'contributor' && (
         <div className="flex flex-col justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm sm:flex-row sm:items-center">
           <p className="text-emerald-900">
-            Signed in as <strong>{currentUser.name}</strong> · {currentUser.tier === 'trusted' ? 'Trusted Verified' : 'Newbie'}
+            Signed in as <strong>{currentUser?.name ?? 'Contributor'}</strong>
+            {currentUser && <> · {currentUser.tier === 'trusted' ? 'Trusted Verified' : 'Newbie'}</>}
           </p>
-          <div className="flex gap-2">
-            <button onClick={() => router.push('/work')} className="rounded-lg bg-emerald-700 px-3 py-2 font-semibold text-white hover:bg-emerald-800">
-              Continue working
-            </button>
-            <button onClick={handleLogout} className="rounded-lg border border-emerald-300 bg-white px-3 py-2 font-semibold text-emerald-800 hover:bg-emerald-100">
-              Sign out
-            </button>
-          </div>
+          <button onClick={() => router.push('/work')} className="rounded-lg bg-emerald-700 px-3 py-2 font-semibold text-white hover:bg-emerald-800">
+            Continue working
+          </button>
         </div>
       )}
 
-      <div className="grid gap-4 md:grid-cols-2">
-        <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
-          <div>
-            <p className="text-xs font-bold uppercase tracking-wider text-indigo-600">For contributors</p>
-            <h2 className="mt-1 text-xl font-bold text-slate-900">Start as Contributor</h2>
-            <p className="mt-1 text-sm text-slate-500">Label Vietnamese content, build your reputation, and earn SOL.</p>
-          </div>
-          <form onSubmit={handleLogin} className="space-y-3">
-            <label className="block space-y-1">
-              <span className="text-xs font-semibold text-slate-700">Display name</span>
-              <input type="text" placeholder="e.g. Alex Nguyen" value={name} onChange={(e) => setName(e.target.value)} className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
-            </label>
-            <label className="block space-y-1">
-              <span className="text-xs font-semibold text-slate-700">Solana wallet (Devnet)</span>
-              <input type="text" placeholder="Paste a Phantom or Solflare address" value={wallet} onChange={(e) => setWallet(e.target.value)} className="w-full rounded-lg border border-slate-300 px-3 py-2.5 font-mono text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500" />
-            </label>
-            <button type="submit" disabled={loading} className="w-full rounded-lg border border-indigo-200 bg-indigo-50 py-2.5 text-sm font-semibold text-indigo-800 hover:bg-indigo-100 disabled:opacity-50">
-              Continue with my wallet
-            </button>
-          </form>
-          <div className="relative py-1 text-center text-[11px] font-medium uppercase tracking-wide text-slate-400">
-            <span className="bg-white px-2">or try instantly</span>
-          </div>
-          <button onClick={handleDemoContributor} disabled={loading} className="w-full rounded-lg bg-indigo-600 py-3 text-sm font-bold text-white shadow-sm hover:bg-indigo-700 disabled:opacity-50">
-            1-Click Demo Contributor
+      {sessionRole === 'enterprise' && (
+        <div className="flex flex-col justify-between gap-3 rounded-xl border border-violet-200 bg-violet-50 p-4 text-sm sm:flex-row sm:items-center">
+          <p className="text-violet-900">Signed in to the Enterprise Sandbox.</p>
+          <button onClick={() => router.push('/company')} className="rounded-lg bg-violet-700 px-3 py-2 font-semibold text-white hover:bg-violet-800">
+            Continue to Enterprise Dashboard
           </button>
-        </section>
+        </div>
+      )}
 
-        <section className="flex flex-col rounded-2xl border border-slate-200 bg-slate-50 p-5 shadow-sm sm:p-6">
-          <div>
-            <p className="text-xs font-bold uppercase tracking-wider text-violet-600">For AI teams</p>
-            <h2 className="mt-1 text-xl font-bold text-slate-900">Start as AI Enterprise</h2>
-            <p className="mt-1 text-sm text-slate-500">Fund a labeling pool, publish a batch, and track consensus live.</p>
-          </div>
-          <div className="my-6 rounded-xl border border-violet-100 bg-white p-4">
-            <div className="text-sm font-bold text-slate-900">SaigonAI Labs</div>
-            <div className="mt-1 text-xs text-slate-500">Demo escrow pool · 10.0 SOL</div>
-            <div className="mt-4 flex flex-wrap gap-2 text-[11px] font-semibold text-violet-800">
-              <span className="rounded-full bg-violet-50 px-2.5 py-1">No setup required</span>
-              <span className="rounded-full bg-violet-50 px-2.5 py-1">Live verification</span>
+      {!sessionResolved ? (
+        <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-center text-sm text-slate-500">
+          Checking your session…
+        </div>
+      ) : !sessionRole ? (
+        <div className="grid gap-4 md:grid-cols-2">
+          <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+            <div>
+              <p className="text-xs font-bold uppercase tracking-wider text-indigo-600">For contributors</p>
+              <h2 className="mt-1 text-xl font-bold text-slate-900">Start as Contributor</h2>
+              <p className="mt-1 text-sm text-slate-500">Label Vietnamese content, build your reputation, and earn SOL.</p>
             </div>
-          </div>
-          <button onClick={handleEnterpriseEntry} disabled={loading} className="mt-auto w-full rounded-lg bg-violet-700 py-3 text-sm font-bold text-white shadow-sm hover:bg-violet-800 disabled:opacity-50">
-            Enter Enterprise Sandbox
-          </button>
-        </section>
-      </div>
+            <form onSubmit={handleLogin} className="space-y-3">
+              <label className="block space-y-1">
+                <span className="text-xs font-semibold text-slate-700">Display name</span>
+                <input type="text" placeholder="e.g. Alex Nguyen" value={name} onChange={(e) => setName(e.target.value)} className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+              </label>
+              <label className="block space-y-1">
+                <span className="text-xs font-semibold text-slate-700">Solana wallet (Devnet)</span>
+                <input type="text" placeholder="Paste a Phantom or Solflare address" value={wallet} onChange={(e) => setWallet(e.target.value)} className="w-full rounded-lg border border-slate-300 px-3 py-2.5 font-mono text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+              </label>
+              <button type="submit" disabled={loading} className="w-full rounded-lg border border-indigo-200 bg-indigo-50 py-2.5 text-sm font-semibold text-indigo-800 hover:bg-indigo-100 disabled:opacity-50">
+                Continue with my wallet
+              </button>
+            </form>
+            <div className="relative py-1 text-center text-[11px] font-medium uppercase tracking-wide text-slate-400">
+              <span className="bg-white px-2">or try instantly</span>
+            </div>
+            <button onClick={handleDemoContributor} disabled={loading} className="w-full rounded-lg bg-indigo-600 py-3 text-sm font-bold text-white shadow-sm hover:bg-indigo-700 disabled:opacity-50">
+              1-Click Demo Contributor
+            </button>
+          </section>
+
+          <section className="flex flex-col rounded-2xl border border-slate-200 bg-slate-50 p-5 shadow-sm sm:p-6">
+            <div>
+              <p className="text-xs font-bold uppercase tracking-wider text-violet-600">For AI teams</p>
+              <h2 className="mt-1 text-xl font-bold text-slate-900">Start as AI Enterprise</h2>
+              <p className="mt-1 text-sm text-slate-500">Fund a labeling pool, publish a batch, and track consensus live.</p>
+            </div>
+            <div className="my-6 rounded-xl border border-violet-100 bg-white p-4">
+              <div className="text-sm font-bold text-slate-900">SaigonAI Labs</div>
+              <div className="mt-1 text-xs text-slate-500">Demo escrow pool · 10.0 SOL</div>
+              <div className="mt-4 flex flex-wrap gap-2 text-[11px] font-semibold text-violet-800">
+                <span className="rounded-full bg-violet-50 px-2.5 py-1">No setup required</span>
+                <span className="rounded-full bg-violet-50 px-2.5 py-1">Live verification</span>
+              </div>
+            </div>
+            <button onClick={handleEnterpriseEntry} disabled={loading} className="mt-auto w-full rounded-lg bg-violet-700 py-3 text-sm font-bold text-white shadow-sm hover:bg-violet-800 disabled:opacity-50">
+              Enter Enterprise Sandbox
+            </button>
+          </section>
+        </div>
+      ) : null}
 
       {error && <div role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">{error}</div>}
     </div>

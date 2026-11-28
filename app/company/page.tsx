@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { api } from '@/lib/api';
 import { CompanyResultsResponse, CompanySample } from '@/types/delabel';
 
@@ -70,7 +71,9 @@ function statusLabel(sample: CompanySample) {
 }
 
 export default function CompanyPage() {
+  const router = useRouter();
   const [companyId, setCompanyId] = useState(1);
+  const [authorized, setAuthorized] = useState(false);
   const [fundAmount, setFundAmount] = useState('1');
   const [rawInput, setRawInput] = useState('');
   const [advancedOpen, setAdvancedOpen] = useState(false);
@@ -90,17 +93,31 @@ export default function CompanyPage() {
   }, []);
 
   useEffect(() => {
-    const savedId = Number(localStorage.getItem('delabel_company_id'));
-    if (savedId && savedId !== companyId) {
-      void Promise.resolve().then(() => setCompanyId(savedId));
+    const saved = localStorage.getItem('delabel_company_id');
+    const savedId = Number(saved);
+    if (
+      localStorage.getItem('delabel_role') !== 'enterprise' ||
+      !saved ||
+      !Number.isInteger(savedId) ||
+      savedId <= 0
+    ) {
+      router.replace('/');
+      return;
     }
-  }, [companyId]);
+    void Promise.resolve().then(() => {
+      setCompanyId(savedId);
+      setAuthorized(true);
+    });
+  }, [router]);
 
   useEffect(() => {
+    if (!authorized) return;
     void Promise.resolve().then(() => loadResults(companyId));
     const timer = setInterval(() => loadResults(companyId), 10000);
     return () => clearInterval(timer);
-  }, [companyId, loadResults]);
+  }, [authorized, companyId, loadResults]);
+
+  if (!authorized) return null;
 
   const handleTopUp = async (amount: number) => {
     setLoading(true);

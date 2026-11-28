@@ -51,12 +51,13 @@ export default function WorkPage() {
 
   useEffect(() => {
     const saved = localStorage.getItem('delabel_user_id');
-    if (!saved) {
+    const role = localStorage.getItem('delabel_role');
+    const parsedId = Number(saved);
+    if (role !== 'contributor' || !saved || !Number.isInteger(parsedId) || parsedId <= 0) {
       router.replace('/');
       return;
     }
-    const uid = Number(saved);
-    void Promise.resolve().then(() => fetchNextTask(uid));
+    void Promise.resolve().then(() => fetchNextTask(parsedId));
   }, [router, fetchNextTask]);
 
   const checkForAvailableTask = useCallback(async () => {
@@ -282,9 +283,13 @@ export default function WorkPage() {
               <p className="mx-auto max-w-md text-sm leading-6 text-slate-600">
                 Your earned SOL and progress are saved on-chain/database. Waiting for new enterprise batches...
               </p>
-              <Link href="/company" className="inline-flex rounded-xl bg-violet-700 px-5 py-3 text-sm font-bold text-white hover:bg-violet-800">
-                Go to Enterprise Sandbox
-              </Link>
+              <button
+                type="button"
+                onClick={() => void checkForAvailableTask()}
+                className="inline-flex rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-600 hover:border-indigo-300 hover:text-indigo-700"
+              >
+                Check for New Tasks
+              </button>
             </section>
           )
         ) : (

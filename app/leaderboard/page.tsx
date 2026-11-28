@@ -1,10 +1,12 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { api } from '@/lib/api';
 import { LeaderboardRow } from '@/types/delabel';
 
 export default function LeaderboardPage() {
+  const router = useRouter();
   const [rows, setRows] = useState<LeaderboardRow[]>([]);
   const [currentUserId] = useState<number | null>(() =>
     typeof window === 'undefined'
@@ -15,8 +17,9 @@ export default function LeaderboardPage() {
         })()
   );
   const [loading, setLoading] = useState(true);
+  const [authorized, setAuthorized] = useState(false);
 
-  const loadData = async () => {
+  const loadData = useCallback(async () => {
     try {
       const res = await api.getLeaderboard();
       setRows(res.rows);
@@ -25,13 +28,29 @@ export default function LeaderboardPage() {
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
-    void Promise.resolve().then(loadData);
+    const saved = localStorage.getItem('delabel_user_id');
+    const userId = Number(saved);
+    if (
+      localStorage.getItem('delabel_role') !== 'contributor' ||
+      !saved ||
+      !Number.isInteger(userId) ||
+      userId <= 0
+    ) {
+      router.replace('/');
+      return;
+    }
+    void Promise.resolve().then(() => {
+      setAuthorized(true);
+      void loadData();
+    });
     const timer = setInterval(loadData, 10000);
     return () => clearInterval(timer);
-  }, []);
+  }, [loadData, router]);
+
+  if (!authorized) return null;
 
   const renderRankBadge = (rank: number) => {
     if (rank === 1) return <span className="text-lg">🥇</span>;
