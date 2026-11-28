@@ -208,10 +208,12 @@ export default function WorkPageClient() {
   }
 
   const questionNumber = testProgress ? Math.min(testProgress.done + 1, testProgress.total) : 1;
+  const unlockedBalance = user?.unlocked_balance ?? 0;
+  const heldBalance = user?.held_balance ?? 0;
   const modeBanner = phase === 'test'
     ? `Entry Qualification Test (Question ${questionNumber}/20) — Score 18/20+ to unlock Trusted Verified status & instant SOL payouts`
     : user?.tier === 'trusted'
-      ? 'Trusted Verified Tier • Instant Single-Approval (0.001 SOL/task • 15% random audit)'
+      ? 'Trusted Verified Tier • Solo Labeling (0.001 SOL/task • unlocks every 3 tasks via Audit Escrow)'
       : 'Newbie Tier • 3-Person Consensus (Earn 0.001 SOL when 2/3 labelers match)';
 
   return (
@@ -225,9 +227,19 @@ export default function WorkPageClient() {
             <span className="text-xs font-semibold text-slate-700">Score {Math.round(user.score * 100)}%</span>
             <span className="text-xs font-semibold text-orange-700">🔥 {user.streak}</span>
           </div>
-          <span className="rounded-lg bg-indigo-50 px-3 py-1.5 text-xs font-bold text-indigo-800">
-            {user.total_earned.toFixed(3)} SOL
-          </span>
+          <div className="flex flex-col items-end gap-1">
+            <span className="rounded-lg bg-indigo-50 px-3 py-1.5 text-xs font-bold text-indigo-800">
+              {unlockedBalance.toFixed(3)} SOL
+            </span>
+            {heldBalance > 0 && (
+              <span
+                title={`${heldBalance.toFixed(3)} SOL held in Audit Escrow`}
+                className="rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-800"
+              >
+                Audit Escrow {heldBalance.toFixed(3)} SOL
+              </span>
+            )}
+          </div>
         </div>
       )}
 

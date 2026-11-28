@@ -42,7 +42,7 @@ async function recordAccurateSoloTask(userId: number): Promise<boolean> {
     | { solo_streak: number }
     | undefined;
   if (!user) throw new Error(`Could not load solo streak for user ${userId}.`);
-  if (user.solo_streak < 3) return false;
+  if (user.solo_streak % 3 !== 0) return false;
   await unlockAuditHolds(userId);
   return true;
 }

@@ -94,6 +94,8 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   const savedCompanyId = typeof window === 'undefined' ? null : localStorage.getItem('delabel_company_id');
   const hasValidUserId = savedUserId !== null && Number.isInteger(Number(savedUserId)) && Number(savedUserId) > 0;
   const hasValidCompanyId = savedCompanyId !== null && Number.isInteger(Number(savedCompanyId)) && Number(savedCompanyId) > 0;
+  const unlockedBalance = user?.unlocked_balance ?? 0;
+  const heldBalance = user?.held_balance ?? 0;
   const hasRouteSession =
     (!isContributorPage || (role === 'contributor' && hasValidUserId)) &&
     (!isCompanyPage || (role === 'enterprise' && hasValidCompanyId));
@@ -157,7 +159,15 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                 </span>
                 <span className="font-medium text-slate-700">Score {Math.round(user.score * 100)}%</span>
                 <span className="text-orange-600 font-semibold">Streak 🔥{user.streak}</span>
-                <span className="bg-indigo-50 text-indigo-700 font-semibold px-2 py-0.5 rounded">{user.total_earned.toFixed(3)} SOL</span>
+                <span className="bg-indigo-50 text-indigo-700 font-semibold px-2 py-0.5 rounded">{unlockedBalance.toFixed(3)} SOL</span>
+                {heldBalance > 0 && (
+                  <span
+                    title={`${heldBalance.toFixed(3)} SOL held in Audit Escrow`}
+                    className="rounded-full bg-amber-50 px-2 py-0.5 font-semibold text-amber-800"
+                  >
+                    Audit Escrow {heldBalance.toFixed(3)} SOL
+                  </span>
+                )}
               </div>
             ) : !role ? (
               <span className="text-xs text-slate-400">Not signed in</span>
