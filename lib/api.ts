@@ -8,7 +8,9 @@ import {
 
 const IS_MOCK = process.env.NEXT_PUBLIC_MOCK === '1';
 
-async function request<T>(url: string, options?: RequestInit): Promise<T> {
+type ApiPath = `/api/${string}`;
+
+async function request<T>(url: ApiPath, options?: RequestInit): Promise<T> {
   const res = await fetch(url, {
     headers: { 'Content-Type': 'application/json' },
     ...options,
@@ -26,8 +28,8 @@ export const api = {
     });
   },
 
-  async getMe(user_id: number): Promise<{ user: User }> {
-    return request(`/api/me?user_id=${user_id}`);
+  async getMe(user_id: number, signal?: AbortSignal): Promise<{ user: User }> {
+    return request(`/api/me?user_id=${user_id}`, { signal });
   },
 
   async getUser(user_id: number): Promise<User> {
@@ -106,7 +108,7 @@ export const api = {
     });
   },
 
-  async getCompanyResults(company_id: number): Promise<CompanyResultsResponse> {
-    return request(`/api/company/results?company_id=${company_id}`);
+  async getCompanyResults(company_id: number, signal?: AbortSignal): Promise<CompanyResultsResponse> {
+    return request(`/api/company/results?company_id=${company_id}`, { signal });
   },
 };

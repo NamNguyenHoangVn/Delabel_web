@@ -13,6 +13,8 @@ import {
 } from '@/lib/session';
 import type { DelabelRole } from '@/lib/session';
 
+const SESSION_VERIFY_TIMEOUT_MS = 10_000;
+
 function createBase58PublicKey(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(32));
   let value = BigInt(0);
@@ -38,40 +40,56 @@ export default function LoginPage() {
   const [companyApiKey, setCompanyApiKey] = useState('');
   const [currentUser, setCurrentUser] = useState<User | null>(null);
   const [sessionRole, setSessionRole] = useState<DelabelRole | null>(null);
-  const [sessionResolved, setSessionResolved] = useState(false);
+  const [checkingSession, setCheckingSession] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
   useEffect(() => {
-    let role = getDelabelRole();
+    const savedRole = localStorage.getItem('delabel_role');
     const savedUserId = localStorage.getItem('delabel_user_id');
     const savedCompanyId = localStorage.getItem('delabel_company_id');
-    const userId = Number(savedUserId);
-    const companyId = Number(savedCompanyId);
-    if (
-      (role === 'contributor' && (!savedUserId || !Number.isInteger(userId) || userId <= 0)) ||
-      (role === 'enterprise' && (!savedCompanyId || !Number.isInteger(companyId) || companyId <= 0))
-    ) {
-      clearDelabelSession();
-      role = null;
-    }
-    const resolvedRole = role;
-    void Promise.resolve().then(() => {
-      setSessionRole(resolvedRole);
-      setSessionResolved(true);
+    if (!savedRole && !savedUserId && !savedCompanyId) return;
+
+    void Promise.resolve().then(async () => {
+      setCheckingSession(true);
+      const controller = new AbortController();
+      const timeoutId = window.setTimeout(() => controller.abort(), SESSION_VERIFY_TIMEOUT_MS);
+      try {
+        if (savedRole === 'contributor' && savedUserId && !savedCompanyId) {
+          const userId = Number(savedUserId);
+          if (!Number.isInteger(userId) || userId <= 0) {
+            throw new Error('Invalid contributor session.');
+          }
+          const res = await api.getMe(userId, controller.signal);
+          setCurrentUser(res.user);
+          setSessionRole('contributor');
+        } else if (savedRole === 'enterprise' && savedCompanyId && !savedUserId) {
+          const companyId = Number(savedCompanyId);
+          if (!Number.isInteger(companyId) || companyId <= 0) {
+            throw new Error('Invalid enterprise session.');
+          }
+          await api.getCompanyResults(companyId, controller.signal);
+          setSessionRole('enterprise');
+        } else {
+          throw new Error('Invalid saved session.');
+        }
+      } catch {
+        clearDelabelSession();
+        setCurrentUser(null);
+        setSessionRole(null);
+        setError('Saved session could not be verified. Please sign in again.');
+      } finally {
+        window.clearTimeout(timeoutId);
+        setCheckingSession(false);
+      }
     });
-    if (resolvedRole === 'contributor') {
-      api.getMe(userId)
-        .then((res) => setCurrentUser(res.user))
-        .catch(() => clearDelabelSession());
-    }
   }, []);
 
   useEffect(() => {
     const syncSession = () => {
       const role = getDelabelRole();
       setSessionRole(role);
-      setSessionResolved(true);
+      setCheckingSession(false);
       if (role !== 'contributor') setCurrentUser(null);
     };
     window.addEventListener(SESSION_CHANGE_EVENT, syncSession);
@@ -82,7 +100,7 @@ export default function LoginPage() {
     const res = await api.login(displayName, walletAddress);
     saveContributorSession(res.user);
     setSessionRole('contributor');
-    setSessionResolved(true);
+    setCheckingSession(false);
     setCurrentUser(res.user);
     router.push('/work');
   };
@@ -139,7 +157,7 @@ export default function LoginPage() {
       saveEnterpriseSession(res.company.id);
       setCompanyApiKey('');
       setSessionRole('enterprise');
-      setSessionResolved(true);
+      setCheckingSession(false);
       setCurrentUser(null);
       router.push('/company');
     } catch (err: unknown) {
@@ -165,7 +183,7 @@ export default function LoginPage() {
       localStorage.setItem('delabel_company_id', String(companyId));
       saveEnterpriseSession(companyId);
       setSessionRole('enterprise');
-      setSessionResolved(true);
+      setCheckingSession(false);
       setCurrentUser(null);
       router.push('/company');
     } catch (err: unknown) {
@@ -206,7 +224,7 @@ export default function LoginPage() {
         </div>
       )}
 
-      {!sessionResolved ? (
+      {checkingSession ? (
         <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-center text-sm text-slate-500">
           Checking your session…
         </div>
