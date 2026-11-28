@@ -10,7 +10,7 @@ export async function GET(req: Request) {
   if (!company) return NextResponse.json({ error: 'Company not found.' }, { status: 404 });
   const samples = db.prepare(`
     SELECT s.id, s.text, s.mode, s.status, s.final_label, s.confidence,
-      (SELECT COUNT(*) FROM assignments AS a WHERE a.sample_id = s.id AND a.kind = 'normal') AS assignment_count
+      (SELECT COUNT(*) FROM assignments AS a WHERE a.sample_id = s.id) AS assignment_count
     FROM samples AS s
     WHERE company_id = ? AND is_honeypot = 0
     ORDER BY id DESC

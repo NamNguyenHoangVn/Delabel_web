@@ -193,6 +193,33 @@ export default function CompanyPageClient() {
     URL.revokeObjectURL(url);
   };
 
+  const cancelOpenTasks = async (sampleId?: number) => {
+    const confirmation = sampleId === undefined
+      ? 'Cancel all unworked open tasks? Tasks with assignments will remain untouched.'
+      : 'Cancel this unworked open task? Tasks with assignments cannot be canceled.';
+    if (!window.confirm(confirmation)) return;
+
+    setLoading(true);
+    setStatusMsg('');
+    setErrorMsg('');
+    try {
+      const result = await api.cancelCompanyTasks(companyId, sampleId);
+      if (result.deleted === 0) {
+        setStatusMsg('No unworked open tasks were available to cancel. Assigned tasks were left untouched.');
+      } else {
+        const refundMessage = result.refunded > 0
+          ? ` ${result.refunded.toFixed(3)} SOL returned to the escrow pool.`
+          : ' No funds were reserved for unworked tasks, so the pool is unchanged.';
+        setStatusMsg(`${result.deleted} open task${result.deleted === 1 ? '' : 's'} canceled.${refundMessage}`);
+      }
+      await loadResults(companyId);
+    } catch (err: unknown) {
+      setErrorMsg(err instanceof Error ? err.message : 'Could not cancel open tasks.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
   return (
     <div className="space-y-8 py-2">
       <header className="space-y-1">
@@ -262,9 +289,14 @@ export default function CompanyPageClient() {
             <h2 className="mt-1 text-xl font-bold text-slate-950">Labeling progress</h2>
             <p className="mt-1 text-xs text-slate-500">Refreshes automatically every 10 seconds.</p>
           </div>
-          <button onClick={exportApproved} disabled={!data?.samples.some((sample) => sample.status === 'approved')} className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50">
-            Export Approved JSON
-          </button>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" onClick={() => void cancelOpenTasks()} disabled={loading || (data?.stats.open ?? 0) === 0} className="rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-50">
+              Cancel Open Tasks
+            </button>
+            <button type="button" onClick={exportApproved} disabled={!data?.samples.some((sample) => sample.status === 'approved')} className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50">
+              Export Approved JSON
+            </button>
+          </div>
         </div>
 
         <div className="grid grid-cols-3 gap-3">
@@ -275,13 +307,14 @@ export default function CompanyPageClient() {
 
         <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[760px] text-left text-sm">
+            <table className="w-full min-w-[840px] text-left text-sm">
               <thead className="bg-slate-50 text-[11px] uppercase tracking-wide text-slate-500">
                 <tr>
                   <th className="px-4 py-3">Prompt</th>
                   <th className="px-4 py-3">Mode</th>
                   <th className="px-4 py-3">Status</th>
                   <th className="px-4 py-3">Final label</th>
+                  <th className="px-4 py-3">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -297,10 +330,26 @@ export default function CompanyPageClient() {
                       </span>
                     </td>
                     <td className="px-4 py-3 font-bold text-indigo-800">{sample.final_label ?? '—'}</td>
+                    <td className="px-4 py-3">
+                      {sample.status === 'open' && sample.assignment_count === 0 && (
+                        <button
+                          type="button"
+                          onClick={() => void cancelOpenTasks(sample.id)}
+                          disabled={loading}
+                          aria-label={`Cancel task ${sample.id}`}
+                          className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 px-2 py-1 text-xs font-medium text-slate-500 hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700 disabled:opacity-50"
+                        >
+                          <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" className="h-3.5 w-3.5" stroke="currentColor" strokeWidth="1.5">
+                            <path strokeLinecap="round" strokeLinejoin="round" d="M4 6h12m-10 0 .7 10h6.6L14 6M8 6V4h4v2m-3 3v4m2-4v4" />
+                          </svg>
+                          Cancel
+                        </button>
+                      )}
+                    </td>
                   </tr>
                 ))}
                 {data?.samples.length === 0 && (
-                  <tr><td colSpan={4} className="px-4 py-10 text-center text-sm text-slate-500">No labeling tasks yet. Publish a batch to get started.</td></tr>
+                  <tr><td colSpan={5} className="px-4 py-10 text-center text-sm text-slate-500">No labeling tasks yet. Publish a batch to get started.</td></tr>
                 )}
               </tbody>
             </table>

@@ -99,6 +99,19 @@ export const api = {
     });
   },
 
+  async cancelCompanyTasks(
+    company_id: number,
+    sample_id?: number
+  ): Promise<{ deleted: number; refunded: number }> {
+    return request('/api/company', {
+      method: 'DELETE',
+      body: JSON.stringify({
+        company_id,
+        ...(sample_id === undefined ? { cancel_all_open: true } : { sample_id }),
+      }),
+    });
+  },
+
   async fundCompany(company_id: number, amount: number): Promise<{ balance: number }> {
     return request('/api/company/fund', {
       method: 'POST',
