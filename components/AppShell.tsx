@@ -15,6 +15,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   const [role, setRole] = useState<DelabelRole | null>(null);
   const isCompanyPage = pathname === '/company';
   const isContributorPage = pathname === '/work' || pathname === '/leaderboard' || pathname === '/wallet';
+  const isWalletPage = pathname === '/wallet';
 
   const loadUser = useCallback(async () => {
     const savedId = localStorage.getItem('delabel_user_id');
@@ -141,7 +142,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="min-h-screen bg-slate-100 flex justify-center">
-      <div className={`w-full ${pathname === '/' ? 'max-w-3xl' : 'max-w-md'} bg-white min-h-screen flex flex-col shadow-sm border-x border-slate-200`}>
+      <div className={`w-full ${pathname === '/' ? 'max-w-3xl' : isWalletPage ? 'max-w-5xl' : 'max-w-md'} bg-white min-h-screen flex flex-col shadow-sm border-x border-slate-200`}>
         <header className="sticky top-0 z-10 bg-white/95 backdrop-blur border-b border-slate-200 px-4 py-3">
           <div className="flex items-center justify-between gap-2">
             <Link href="/" className="shrink-0 font-extrabold text-lg tracking-tight text-indigo-600">

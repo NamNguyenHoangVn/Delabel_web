@@ -25,6 +25,8 @@ export default function WalletPageClient() {
   const [amount, setAmount] = useState('0.005');
   const [voucherCode, setVoucherCode] = useState('');
   const [copied, setCopied] = useState(false);
+  const [walletCopied, setWalletCopied] = useState(false);
+  const [walletCopyError, setWalletCopyError] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
@@ -96,30 +98,49 @@ export default function WalletPageClient() {
     setTimeout(() => setCopied(false), 2000);
   };
 
+  const handleCopyWallet = async () => {
+    setWalletCopyError('');
+    try {
+      await navigator.clipboard.writeText(user.wallet_address);
+      setWalletCopied(true);
+      window.setTimeout(() => setWalletCopied(false), 2000);
+    } catch {
+      setWalletCopyError('Could not copy the address. Please copy it manually.');
+    }
+  };
+
   return (
     <div className="space-y-5 pt-2">
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         <div className="space-y-3 rounded-2xl bg-gradient-to-br from-indigo-600 to-violet-600 p-5 text-white shadow-sm">
           <div className="text-xs uppercase tracking-wider opacity-80">Available to Withdraw</div>
-          <div className="text-3xl font-extrabold">{available.toFixed(4)} SOL</div>
-          <div className="flex justify-between border-t border-white/20 pt-2 text-xs opacity-90">
-            <span>Total earned: {user.total_earned.toFixed(4)} SOL</span>
+          <div className="whitespace-nowrap text-2xl font-bold">{available.toFixed(4)} SOL</div>
+          <div className="mt-3 flex justify-between gap-4 border-t border-white/20 pt-3 text-xs opacity-90">
+            <span>Total Earned: {user.total_earned.toFixed(4)} SOL</span>
             <span>Redeemed: {user.redeemed.toFixed(4)} SOL</span>
           </div>
         </div>
         <div className="space-y-2 rounded-2xl border border-amber-200 bg-amber-50 p-5 text-amber-950 shadow-sm">
           <div className="text-xs font-semibold uppercase tracking-wider text-amber-800">Audit Escrow Hold</div>
-          <div className="text-3xl font-extrabold">{heldBalance.toFixed(4)} SOL</div>
-          <p className="text-xs leading-5 text-amber-900">
-            Unlocks automatically every 3 verified solo tasks; slashed &amp; refunded to enterprise if honeypot fails
+          <div className="whitespace-nowrap text-2xl font-bold">{heldBalance.toFixed(4)} SOL</div>
+          <p className="mt-3 text-xs leading-relaxed text-amber-900">
+            Unlocks automatically every 3 clean solo tasks. Slashed if audit/honeypot fails.
           </p>
         </div>
-        <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
           <div className="text-xs font-semibold uppercase tracking-wider text-slate-500">Tasks Done &amp; Reputation</div>
-          <div className="text-3xl font-extrabold text-slate-900">{user.answered_count}</div>
-          <div className="flex items-center justify-between border-t border-slate-100 pt-2 text-xs">
-            <span className="text-slate-500">Completed tasks</span>
-            <span className="font-bold text-indigo-700">{reputation}% reputation</span>
+          <div className="mt-3 grid grid-cols-2 items-center gap-4">
+            <div>
+              <p className="text-2xl font-bold text-slate-900">{user.answered_count}</p>
+              <p className="text-xs text-slate-500">Completed Tasks</p>
+            </div>
+            <div className="min-w-0">
+              <p className="text-2xl font-bold text-slate-900">{reputation}%</p>
+              <p className="text-xs text-slate-500">Reputation Score</p>
+              <span className={`mt-2 inline-flex max-w-full rounded-full px-2 py-1 text-[10px] font-semibold ${user.tier === 'trusted' ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-700'}`}>
+                {user.tier === 'trusted' ? 'Trusted • Safe ≥85%' : 'Newbie • ≥90% for Trusted'}
+              </span>
+            </div>
           </div>
         </div>
       </div>
@@ -168,7 +189,17 @@ export default function WalletPageClient() {
       </section>
       <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
         <div className="text-xs text-slate-500">Reward wallet (Solana Devnet)</div>
-        <div className="text-xs font-mono text-slate-800 break-all">{user.wallet_address}</div>
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0 flex-1 break-all font-mono text-xs text-slate-800">{user.wallet_address}</div>
+          <button
+            type="button"
+            onClick={() => void handleCopyWallet()}
+            className="shrink-0 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-600 hover:border-indigo-300 hover:text-indigo-700"
+          >
+            {walletCopied ? 'Copied' : 'Copy'}
+          </button>
+        </div>
+        {walletCopyError && <p role="alert" className="text-xs text-rose-700">{walletCopyError}</p>}
       </div>
       <form onSubmit={handleRedeem} className="p-4 rounded-2xl border border-slate-200 space-y-4">
         <div>
