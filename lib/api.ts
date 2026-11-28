@@ -45,8 +45,12 @@ export const api = {
     return res.user;
   },
 
-  async getTask(user_id: number): Promise<TaskResponse> {
-    const response = await request<TaskResponse>(`/api/task?user_id=${user_id}`);
+  async getTask(user_id: number, excludeSampleIds: number[] = []): Promise<TaskResponse> {
+    const params = new URLSearchParams({ user_id: String(user_id) });
+    for (const sampleId of excludeSampleIds) {
+      params.append('exclude_sample_id', String(sampleId));
+    }
+    const response = await request<TaskResponse>(`/api/task?${params}`);
     if (IS_MOCK && response.phase === 'work') {
       return { ...response, remaining_count: response.remaining_count ?? 30 };
     }

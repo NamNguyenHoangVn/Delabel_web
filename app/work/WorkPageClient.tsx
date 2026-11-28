@@ -6,7 +6,15 @@ import { useRouter } from 'next/navigation';
 import { api } from '@/lib/api';
 import { AnswerResponse, Task, User } from '@/types/delabel';
 
-const FEEDBACK_DELAY_MS = 1200;
+type WorkToast = {
+  type: 'paid' | 'held' | 'pending' | 'info' | 'error';
+  text: string;
+  tx?: string | null;
+};
+
+function formatSol(amount: number): string {
+  return Number(amount.toFixed(6)).toString();
+}
 
 export default function WorkPageClient() {
   const router = useRouter();
@@ -20,6 +28,8 @@ export default function WorkPageClient() {
   );
   const [user, setUser] = useState<User | null>(null);
   const [task, setTask] = useState<Task | null>(null);
+  const [queuedTask, setQueuedTask] = useState<Task | null>(null);
+  const [prefetchedForSampleId, setPrefetchedForSampleId] = useState<number | null>(null);
   const [availableTask, setAvailableTask] = useState<Task | null>(null);
   const [availableTaskCount, setAvailableTaskCount] = useState(0);
   const [phase, setPhase] = useState<'test' | 'work'>('work');
@@ -28,11 +38,35 @@ export default function WorkPageClient() {
   const [testResult, setTestResult] = useState<AnswerResponse['test_result'] | null>(null);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
-  const [toast, setToast] = useState<{ type: 'paid' | 'held' | 'pending' | 'info' | 'error'; text: string; tx?: string | null } | null>(null);
+  const [taskTransitioning, setTaskTransitioning] = useState(false);
+  const [toast, setToast] = useState<WorkToast | null>(null);
   const pollInFlight = useRef(false);
+  const pendingSampleIds = useRef(new Set<number>());
+  const toastTimer = useRef<number | null>(null);
+
+  const clearToast = useCallback(() => {
+    if (toastTimer.current !== null) window.clearTimeout(toastTimer.current);
+    toastTimer.current = null;
+    setToast(null);
+  }, []);
+
+  const showToast = useCallback((nextToast: WorkToast) => {
+    if (toastTimer.current !== null) window.clearTimeout(toastTimer.current);
+    setToast(nextToast);
+    toastTimer.current = window.setTimeout(() => {
+      setToast(null);
+      toastTimer.current = null;
+    }, nextToast.type === 'error' ? 3500 : 2200);
+  }, []);
+
+  useEffect(() => () => {
+    if (toastTimer.current !== null) window.clearTimeout(toastTimer.current);
+  }, []);
 
   const fetchNextTask = useCallback(async (uid: number) => {
     setLoading(true);
+    setQueuedTask(null);
+    setPrefetchedForSampleId(null);
     try {
       const res = await api.getTask(uid);
       setTask(res.task);
@@ -41,13 +75,13 @@ export default function WorkPageClient() {
       setRemainingCount(res.remaining_count ?? res.remaining);
       setAvailableTask(null);
       setAvailableTaskCount(0);
-      if (res.task === null) setToast(null);
+      if (res.task === null) clearToast();
     } catch (err: unknown) {
-      setToast({ type: 'error', text: err instanceof Error ? err.message : 'Could not load the next task.' });
+      showToast({ type: 'error', text: err instanceof Error ? err.message : 'Could not load the next task.' });
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [clearToast, showToast]);
 
   useEffect(() => {
     const saved = localStorage.getItem('delabel_user_id');
@@ -89,13 +123,74 @@ export default function WorkPageClient() {
     };
   }, [phase, loading, task, testResult, availableTask, checkForAvailableTask]);
 
+  useEffect(() => {
+    const currentSampleId = task?.sample_id;
+    if (phase !== 'work' || loading || !userId || !currentSampleId || testResult) return;
+
+    let active = true;
+    const excludedIds = [...new Set([currentSampleId, ...pendingSampleIds.current])];
+    void api.getTask(userId, excludedIds).then((res) => {
+      if (!active) return;
+      const nextTask = res.phase === 'work' && res.task?.sample_id !== currentSampleId
+        ? res.task
+        : null;
+      setQueuedTask(nextTask);
+      setPrefetchedForSampleId(currentSampleId);
+    }).catch((err: unknown) => {
+      console.error('Could not pre-load the next task:', err);
+      if (!active) return;
+      setQueuedTask(null);
+      setPrefetchedForSampleId(currentSampleId);
+    });
+
+    return () => {
+      active = false;
+    };
+  }, [phase, loading, task?.sample_id, testResult, userId]);
+
   const handleAnswer = async (answer: 'A' | 'B') => {
     if (!userId || !task || submitting) return;
     const answeredPhase = phase;
+    const answeredTask = task;
+    const queuedTaskForAdvance = answeredPhase === 'work' &&
+      prefetchedForSampleId === answeredTask.sample_id
+      ? queuedTask
+      : null;
+    const previousRemainingCount = remainingCount;
+    const countsAsOpenTask = answeredTask.kind === 'solo' ||
+      answeredTask.kind === 'consensus' ||
+      answeredTask.kind === undefined;
+
     setSubmitting(true);
-    setToast(null);
+    clearToast();
+    if (answeredPhase === 'work') {
+      pendingSampleIds.current.add(answeredTask.sample_id);
+      if (queuedTaskForAdvance) {
+        setTaskTransitioning(true);
+        setTask(queuedTaskForAdvance);
+        setQueuedTask(null);
+        setPrefetchedForSampleId(null);
+        if (countsAsOpenTask) {
+          setRemainingCount((count) => count === undefined ? undefined : Math.max(0, count - 1));
+        }
+        window.requestAnimationFrame(() => {
+          window.requestAnimationFrame(() => setTaskTransitioning(false));
+        });
+      }
+
+      if (user?.tier === 'trusted' && (answeredTask.kind === 'solo' || answeredTask.kind === undefined)) {
+        const nextStep = (user.streak % 3) + 1;
+        showToast(nextStep === 3
+          ? { type: 'paid', text: '🎉 Unlocked +0.003 SOL to Available Balance!' }
+          : { type: 'held', text: '+0.001 SOL → Audit Escrow' });
+      } else if (user?.tier === 'newbie') {
+        showToast({ type: 'pending', text: 'Submitted to 3-Person Consensus' });
+      }
+    }
+
     try {
-      const res = await api.submitAnswer(userId, task.sample_id, answer);
+      const res = await api.submitAnswer(userId, answeredTask.sample_id, answer);
+      pendingSampleIds.current.delete(answeredTask.sample_id);
 
       // The answer endpoint commits the assignment and returns the persisted user row.
       setUser(res.user);
@@ -104,41 +199,60 @@ export default function WorkPageClient() {
 
       if (res.test_result?.finished) {
         setTestResult(res.test_result);
-        setSubmitting(false);
         return;
       }
 
       if (answeredPhase === 'work') {
-        if (res.reward.status === 'held') {
-          setToast({
+        let feedback: WorkToast;
+        if (res.reward.status === 'held' && res.audit_escrow_unlocked) {
+          const unlockedAmount = Math.max(
+            0,
+            (res.user.unlocked_balance ?? 0) - (user?.unlocked_balance ?? 0)
+          );
+          feedback = unlockedAmount > 0
+            ? { type: 'paid', text: `🎉 Unlocked +${formatSol(unlockedAmount)} SOL to Available Balance!` }
+            : { type: 'info', text: 'Audit Escrow batch checked; no held SOL was available to unlock.' };
+        } else if (res.reward.status === 'held') {
+          feedback = {
             type: 'held',
-            text: `+${res.reward.amount} SOL credited to Audit Escrow (unlocks every 3 verified tasks)${res.audit_escrow_unlocked ? ' • Batch unlocked' : ''}`,
-          });
+            text: `+${formatSol(res.reward.amount)} SOL → Audit Escrow`,
+          };
         } else if (res.reward.status === 'paid') {
           const isOnChain = Boolean(res.reward.tx_signature && !res.reward.tx_signature.startsWith('mock_'));
-          setToast({
+          feedback = {
             type: 'paid',
-            text: `+${res.reward.amount} SOL${isOnChain ? ' • Verified On-Chain' : ''}`,
+            text: `+${formatSol(res.reward.amount)} SOL${isOnChain ? ' • Verified On-Chain' : ''}`,
             tx: res.reward.tx_signature,
-          });
+          };
         } else if (res.reward.status === 'pending') {
-          setToast({
+          feedback = {
             type: 'pending',
             text: res.user.tier === 'newbie'
               ? 'Submitted to 3-Person Consensus'
               : 'Submitted for Trusted Review',
-          });
+          };
         } else {
-          setToast({ type: 'info', text: 'Answer recorded. No payout was issued for this response.' });
+          feedback = { type: 'info', text: 'Answer recorded. No payout was issued for this response.' };
         }
 
-        await new Promise<void>((resolve) => window.setTimeout(resolve, FEEDBACK_DELAY_MS));
-        setToast(null);
+        if (!queuedTaskForAdvance) await fetchNextTask(userId);
+        showToast(feedback);
+      } else {
+        await fetchNextTask(userId);
       }
-
-      await fetchNextTask(userId);
     } catch (err: unknown) {
-      setToast({ type: 'error', text: err instanceof Error ? err.message : 'Could not submit your answer.' });
+      pendingSampleIds.current.delete(answeredTask.sample_id);
+      if (queuedTaskForAdvance) {
+        setTaskTransitioning(true);
+        setTask(answeredTask);
+        setQueuedTask(null);
+        setPrefetchedForSampleId(null);
+        setRemainingCount(previousRemainingCount);
+        window.requestAnimationFrame(() => {
+          window.requestAnimationFrame(() => setTaskTransitioning(false));
+        });
+      }
+      showToast({ type: 'error', text: err instanceof Error ? err.message : 'Could not submit your answer.' });
     } finally {
       setSubmitting(false);
     }
@@ -155,20 +269,22 @@ export default function WorkPageClient() {
       window.dispatchEvent(new Event('delabel-user-updated'));
       await fetchNextTask(userId);
     } catch (err: unknown) {
-      setToast({ type: 'error', text: err instanceof Error ? err.message : 'Could not reset the test.' });
+      showToast({ type: 'error', text: err instanceof Error ? err.message : 'Could not reset the test.' });
       setLoading(false);
     }
   };
 
   const startPaidTasks = () => {
     setTestResult(null);
-    setToast(null);
+    clearToast();
     if (userId) void fetchNextTask(userId);
   };
 
   const startAvailableTasks = () => {
     if (!availableTask) return;
     setTask(availableTask);
+    setQueuedTask(null);
+    setPrefetchedForSampleId(null);
     setRemainingCount(availableTaskCount);
     setAvailableTask(null);
     setAvailableTaskCount(0);
@@ -209,10 +325,11 @@ export default function WorkPageClient() {
 
   const questionNumber = testProgress ? Math.min(testProgress.done + 1, testProgress.total) : 1;
   const heldBalance = user?.held_balance ?? 0;
+  const batchProgress = user?.tier === 'trusted' ? user.streak % 3 : 0;
   const modeBanner = phase === 'test'
     ? `Entry Qualification Test (Question ${questionNumber}/20) — Score 18/20+ to unlock Trusted Verified status & instant SOL payouts`
     : user?.tier === 'trusted'
-      ? 'Trusted Verified Tier • Solo Labeling (0.001 SOL/task • unlocks every 3 tasks via Audit Escrow)'
+      ? null
       : 'Newbie Tier • 3-Person Consensus (Earn 0.001 SOL when 2/3 labelers match)';
 
   return (
@@ -229,18 +346,33 @@ export default function WorkPageClient() {
           <div className="shrink-0 text-right">
             <p className="text-xs font-bold text-amber-800">Audit Escrow: {heldBalance.toFixed(3)} SOL</p>
             <p className="mt-0.5 text-[10px] text-slate-500">Unlocks every 3 verified tasks</p>
+            {user.tier === 'trusted' && (
+              <div className="mt-1 flex items-center justify-end gap-1.5">
+                <span className="text-[10px] font-semibold text-slate-600">Batch Progress: {batchProgress}/3</span>
+                <span className="inline-flex items-center gap-0.5" aria-hidden="true">
+                  {[1, 2, 3].map((step) => (
+                    <span
+                      key={step}
+                      className={`h-1.5 w-3 rounded-full ${step <= batchProgress ? 'bg-amber-500' : 'bg-slate-200'}`}
+                    />
+                  ))}
+                </span>
+              </div>
+            )}
           </div>
         </div>
       )}
 
-      <div className={`rounded-xl border px-4 py-3 text-sm font-semibold leading-6 ${phase === 'test' ? 'border-indigo-200 bg-indigo-50 text-indigo-900' : 'border-slate-200 bg-slate-50 text-slate-800'}`}>
-        {modeBanner}
-        {phase === 'test' && testProgress && (
-          <div className="mt-3 h-2 overflow-hidden rounded-full bg-indigo-200">
-            <div className="h-full rounded-full bg-indigo-600 transition-all" style={{ width: `${(testProgress.done / testProgress.total) * 100}%` }} />
-          </div>
-        )}
-      </div>
+      {modeBanner && (
+        <div className={`rounded-xl border px-4 py-3 text-sm font-semibold leading-6 ${phase === 'test' ? 'border-indigo-200 bg-indigo-50 text-indigo-900' : 'border-slate-200 bg-slate-50 text-slate-800'}`}>
+          {modeBanner}
+          {phase === 'test' && testProgress && (
+            <div className="mt-3 h-2 overflow-hidden rounded-full bg-indigo-200">
+              <div className="h-full rounded-full bg-indigo-600 transition-all" style={{ width: `${(testProgress.done / testProgress.total) * 100}%` }} />
+            </div>
+          )}
+        </div>
+      )}
 
       {phase === 'work' && task !== null && remainingCount !== undefined && (
         <div className="flex items-center justify-between gap-3 text-xs font-semibold text-slate-500">
@@ -252,14 +384,18 @@ export default function WorkPageClient() {
       )}
 
       {toast && (
-        <div className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border px-4 py-3 text-sm font-semibold ${toast.type === 'paid' ? 'border-emerald-200 bg-emerald-50 text-emerald-900' : toast.type === 'held' ? 'border-amber-200 bg-amber-50 text-amber-900' : toast.type === 'pending' ? 'border-sky-200 bg-sky-50 text-sky-900' : toast.type === 'info' ? 'border-slate-200 bg-slate-50 text-slate-800' : 'border-rose-200 bg-rose-50 text-rose-900'}`}>
+        <div
+          role={toast.type === 'error' ? 'alert' : 'status'}
+          aria-live="polite"
+          className={`pointer-events-none fixed bottom-20 left-1/2 z-50 flex w-[calc(100%-2rem)] max-w-md -translate-x-1/2 flex-wrap items-center justify-between gap-2 rounded-xl border px-4 py-3 text-sm font-semibold shadow-lg ${toast.type === 'paid' ? 'border-emerald-200 bg-emerald-50 text-emerald-900' : toast.type === 'held' ? 'border-amber-200 bg-amber-50 text-amber-900' : toast.type === 'pending' ? 'border-sky-200 bg-sky-50 text-sky-900' : toast.type === 'info' ? 'border-slate-200 bg-slate-50 text-slate-800' : 'border-rose-200 bg-rose-50 text-rose-900'}`}
+        >
           <span>{toast.text}</span>
           {toast.type === 'paid' && toast.tx && (
             <span className="flex items-center gap-3">
               {toast.tx.startsWith('mock_') ? (
                 <span className="text-xs font-medium text-slate-600">Demo payout · not on-chain</span>
               ) : (
-                <a href={`https://explorer.solana.com/tx/${toast.tx}?cluster=devnet`} target="_blank" rel="noreferrer" className="underline">
+                <a href={`https://explorer.solana.com/tx/${toast.tx}?cluster=devnet`} target="_blank" rel="noreferrer" className="pointer-events-auto underline">
                   View transaction ↗
                 </a>
               )}
@@ -307,7 +443,7 @@ export default function WorkPageClient() {
           </section>
         )
       ) : (
-        <section className="space-y-4">
+        <section className={`space-y-4 transition-[opacity,transform] duration-150 ease-out ${taskTransitioning ? 'translate-y-1 opacity-0' : 'translate-y-0 opacity-100'}`}>
           <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
             <span className="mb-3 block text-[11px] font-bold uppercase tracking-wider text-slate-400">Prompt #{task.sample_id}</span>
             <p className="text-lg font-semibold leading-8 text-slate-950 sm:text-xl">{task.text}</p>

@@ -20,6 +20,7 @@ export interface Task {
   text: string;
   option_a: string;
   option_b: string;
+  kind?: 'test' | 'honeypot' | 'audit' | 'solo' | 'consensus';
 }
 
 export interface TaskResponse {
