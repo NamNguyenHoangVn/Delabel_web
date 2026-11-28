@@ -82,6 +82,13 @@ export const api = {
     });
   },
 
+  async loginCompanyWithApiKey(api_key: string): Promise<{ company: { id: number; name: string; balance: number } }> {
+    return request('/api/company', {
+      method: 'POST',
+      body: JSON.stringify({ api_key }),
+    });
+  },
+
   async fundCompany(company_id: number, amount: number): Promise<{ balance: number }> {
     return request('/api/company/fund', {
       method: 'POST',

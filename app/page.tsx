@@ -35,6 +35,7 @@ export default function LoginPage() {
   const router = useRouter();
   const [name, setName] = useState('');
   const [wallet, setWallet] = useState('');
+  const [companyApiKey, setCompanyApiKey] = useState('');
   const [currentUser, setCurrentUser] = useState<User | null>(null);
   const [sessionRole, setSessionRole] = useState<DelabelRole | null>(null);
   const [sessionResolved, setSessionResolved] = useState(false);
@@ -118,6 +119,31 @@ export default function LoginPage() {
       await signInContributor(demoName, publicKey);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Could not start the demo contributor.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleEnterpriseApiKey = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setError('');
+    const apiKey = companyApiKey.trim();
+    if (!apiKey) {
+      setError('Enter your Enterprise API key.');
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const res = await api.loginCompanyWithApiKey(apiKey);
+      saveEnterpriseSession(res.company.id);
+      setCompanyApiKey('');
+      setSessionRole('enterprise');
+      setSessionResolved(true);
+      setCurrentUser(null);
+      router.push('/company');
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Could not open the enterprise workspace.');
     } finally {
       setLoading(false);
     }
@@ -218,6 +244,27 @@ export default function LoginPage() {
               <p className="text-xs font-bold uppercase tracking-wider text-violet-600">For AI teams</p>
               <h2 className="mt-1 text-xl font-bold text-slate-900">Start as AI Enterprise</h2>
               <p className="mt-1 text-sm text-slate-500">Fund a labeling pool, publish a batch, and track consensus live.</p>
+            </div>
+            <form onSubmit={handleEnterpriseApiKey} className="mt-4 space-y-3">
+              <label className="block space-y-1">
+                <span className="text-xs font-semibold text-slate-700">Enterprise API Key</span>
+                <input
+                  type="password"
+                  autoComplete="off"
+                  placeholder="e.g. dl_live_saigonai_98a2"
+                  value={companyApiKey}
+                  onChange={(event) => setCompanyApiKey(event.target.value)}
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2.5 font-mono text-xs focus:outline-none focus:ring-2 focus:ring-violet-500"
+                />
+              </label>
+              <button type="submit" disabled={loading} className="w-full rounded-lg border border-violet-200 bg-violet-50 py-2.5 text-sm font-semibold text-violet-800 hover:bg-violet-100 disabled:opacity-50">
+                Continue with API Key
+              </button>
+            </form>
+            <div className="my-4 flex items-center gap-3 text-[11px] font-medium uppercase tracking-wide text-slate-400">
+              <span aria-hidden="true" className="h-px flex-1 bg-slate-200" />
+              <span>OR TRY DEMO SANDBOX</span>
+              <span aria-hidden="true" className="h-px flex-1 bg-slate-200" />
             </div>
             <div className="my-6 rounded-xl border border-violet-100 bg-white p-4">
               <div className="text-sm font-bold text-slate-900">SaigonAI Labs</div>
