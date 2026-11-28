@@ -28,7 +28,7 @@ export default function WorkPageClient() {
   const [testResult, setTestResult] = useState<AnswerResponse['test_result'] | null>(null);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
-  const [toast, setToast] = useState<{ type: 'paid' | 'pending' | 'info' | 'error'; text: string; tx?: string | null } | null>(null);
+  const [toast, setToast] = useState<{ type: 'paid' | 'held' | 'pending' | 'info' | 'error'; text: string; tx?: string | null } | null>(null);
   const pollInFlight = useRef(false);
 
   const fetchNextTask = useCallback(async (uid: number) => {
@@ -109,7 +109,12 @@ export default function WorkPageClient() {
       }
 
       if (answeredPhase === 'work') {
-        if (res.reward.status === 'paid') {
+        if (res.reward.status === 'held') {
+          setToast({
+            type: 'held',
+            text: `+${res.reward.amount} SOL credited to Audit Escrow (unlocks every 3 verified tasks)${res.audit_escrow_unlocked ? ' • Batch unlocked' : ''}`,
+          });
+        } else if (res.reward.status === 'paid') {
           const isOnChain = Boolean(res.reward.tx_signature && !res.reward.tx_signature.startsWith('mock_'));
           setToast({
             type: 'paid',
@@ -245,7 +250,7 @@ export default function WorkPageClient() {
       )}
 
       {toast && (
-        <div className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border px-4 py-3 text-sm font-semibold ${toast.type === 'paid' ? 'border-emerald-200 bg-emerald-50 text-emerald-900' : toast.type === 'pending' ? 'border-sky-200 bg-sky-50 text-sky-900' : toast.type === 'info' ? 'border-slate-200 bg-slate-50 text-slate-800' : 'border-rose-200 bg-rose-50 text-rose-900'}`}>
+        <div className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border px-4 py-3 text-sm font-semibold ${toast.type === 'paid' ? 'border-emerald-200 bg-emerald-50 text-emerald-900' : toast.type === 'held' ? 'border-amber-200 bg-amber-50 text-amber-900' : toast.type === 'pending' ? 'border-sky-200 bg-sky-50 text-sky-900' : toast.type === 'info' ? 'border-slate-200 bg-slate-50 text-slate-800' : 'border-rose-200 bg-rose-50 text-rose-900'}`}>
           <span>{toast.text}</span>
           {toast.type === 'paid' && toast.tx && (
             <span className="flex items-center gap-3">

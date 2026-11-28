@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { db, getUserById } from '@/lib/db';
+import { db, getUserWithBalances } from '@/lib/db';
 
 function randomBlock() {
   return Math.random().toString(36).substring(2, 6).toUpperCase();
@@ -13,14 +13,24 @@ export async function POST(req: Request) {
     if (!userId || isNaN(amount) || amount <= 0) {
       return NextResponse.json({ error: 'Invalid voucher redemption details.' }, { status: 400 });
     }
-    const user = getUserById(userId);
-    if (!user) return NextResponse.json({ error: 'User not found.' }, { status: 404 });
-    const available = Number((user.total_earned - user.redeemed).toFixed(6));
-    if (amount > available) return NextResponse.json({ error: 'Insufficient available balance.' }, { status: 400 });
-    db.prepare('UPDATE users SET redeemed = ROUND(redeemed + ?, 6) WHERE id = ?').run(amount, userId);
+    const redeem = db.transaction(() => {
+      const user = getUserWithBalances(userId);
+      if (!user) return { error: 'User not found.', status: 404 as const };
+      if (amount > user.unlocked_balance) {
+        return { error: 'Insufficient available balance.', status: 400 as const };
+      }
+      db.prepare('UPDATE users SET redeemed = ROUND(redeemed + ?, 6) WHERE id = ?').run(amount, userId);
+      const updatedUser = getUserWithBalances(userId);
+      if (!updatedUser) throw new Error(`Could not reload user ${userId} after redemption.`);
+      return { user: updatedUser };
+    });
+    const result = redeem();
+    if ('error' in result) {
+      return NextResponse.json({ error: result.error }, { status: result.status });
+    }
     return NextResponse.json({
       voucher_code: `DELABEL-${randomBlock()}-${randomBlock()}`,
-      user: getUserById(userId),
+      user: result.user,
     });
   } catch (err) {
     console.error(err);

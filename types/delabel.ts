@@ -11,6 +11,8 @@ export interface User {
   total_earned: number;
   redeemed: number;
   test_passed_at: string | null;
+  unlocked_balance?: number;
+  held_balance?: number;
 }
 
 export interface Task {
@@ -31,11 +33,12 @@ export interface TaskResponse {
 export interface AnswerResponse {
   accepted: true;
   reward: {
-    status: 'paid' | 'pending' | 'none';
+    status: 'paid' | 'held' | 'pending' | 'none';
     amount: number;
     tx_signature: string | null;
   };
   user: User;
+  audit_escrow_unlocked?: boolean;
   test_result?: {
     finished: boolean;
     correct: number;

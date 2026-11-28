@@ -115,8 +115,8 @@ function seed() {
   `);
 
   const companyResult = db
-    .prepare('INSERT INTO companies (name, balance) VALUES (?, ?)')
-    .run('SaigonAI Labs', 10.0);
+    .prepare('INSERT INTO companies (name, balance, escrow_balance) VALUES (?, ?, ?)')
+    .run('SaigonAI Labs', 10.0, 10.0);
   const companyId = Number(companyResult.lastInsertRowid);
   const insertQuestion = db.prepare(`
     INSERT INTO samples (

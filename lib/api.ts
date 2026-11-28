@@ -41,7 +41,7 @@ export const api = {
   },
 
   async getUser(user_id: number): Promise<User> {
-    const res = await request<{ user: User }>(`/api/me?user_id=${user_id}`);
+    const res = await request<{ user: User }>(`/api/user?user_id=${user_id}`);
     return res.user;
   },
 

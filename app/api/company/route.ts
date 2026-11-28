@@ -6,12 +6,12 @@ type Company = { id: number; name: string; balance: number };
 
 function getOrCreateCompany(name: string, initialBalance: number): Company {
   const findCompany = db.prepare('SELECT id, name, balance FROM companies WHERE name = ? ORDER BY id LIMIT 1');
-  const insertCompany = db.prepare('INSERT INTO companies (name, balance) VALUES (?, ?)');
+  const insertCompany = db.prepare('INSERT INTO companies (name, balance, escrow_balance) VALUES (?, ?, ?)');
 
   const getOrCreate = db.transaction(() => {
     let company = findCompany.get(name) as Company | undefined;
     if (!company) {
-      const result = insertCompany.run(name, initialBalance);
+      const result = insertCompany.run(name, initialBalance, initialBalance);
       company = findCompany.get(name) as Company | undefined;
       if (!company || company.id !== Number(result.lastInsertRowid)) {
         throw new Error('Could not load the created enterprise workspace.');

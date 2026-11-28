@@ -11,7 +11,12 @@ export async function POST(req: Request) {
     }
     const company = db.prepare('SELECT id FROM companies WHERE id = ?').get(companyId);
     if (!company) return NextResponse.json({ error: 'Company not found.' }, { status: 404 });
-    db.prepare('UPDATE companies SET balance = ROUND(balance + ?, 6) WHERE id = ?').run(amount, companyId);
+    db.prepare(`
+      UPDATE companies
+      SET balance = ROUND(balance + ?, 6),
+          escrow_balance = ROUND(escrow_balance + ?, 6)
+      WHERE id = ?
+    `).run(amount, amount, companyId);
     const updated = db.prepare('SELECT balance FROM companies WHERE id = ?').get(companyId) as { balance: number };
     return NextResponse.json({ balance: updated.balance });
   } catch (err) {

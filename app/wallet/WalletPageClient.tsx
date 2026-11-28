@@ -40,7 +40,11 @@ export default function WalletPageClient() {
 
   if (!user) return <div className="py-12 text-center text-sm text-slate-400">Loading wallet…</div>;
 
-  const available = Math.max(0, Number((user.total_earned - user.redeemed).toFixed(4)));
+  const available = Math.max(
+    0,
+    Number((user.unlocked_balance ?? user.total_earned - user.redeemed).toFixed(4))
+  );
+  const heldBalance = Math.max(0, Number((user.held_balance ?? 0).toFixed(4)));
 
   const handleRedeem = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -78,12 +82,21 @@ export default function WalletPageClient() {
 
   return (
     <div className="space-y-5 pt-2">
-      <div className="p-5 rounded-2xl bg-gradient-to-br from-indigo-600 to-violet-600 text-white space-y-3 shadow-sm">
-        <div className="text-xs uppercase tracking-wider opacity-80">Available to redeem</div>
-        <div className="text-3xl font-extrabold">{available.toFixed(4)} SOL</div>
-        <div className="pt-2 border-t border-white/20 flex justify-between text-xs opacity-90">
-          <span>Total earned: {user.total_earned.toFixed(4)} SOL</span>
-          <span>Redeemed: {user.redeemed.toFixed(4)} SOL</span>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <div className="space-y-3 rounded-2xl bg-gradient-to-br from-indigo-600 to-violet-600 p-5 text-white shadow-sm">
+          <div className="text-xs uppercase tracking-wider opacity-80">Available to Withdraw</div>
+          <div className="text-3xl font-extrabold">{available.toFixed(4)} SOL</div>
+          <div className="flex justify-between border-t border-white/20 pt-2 text-xs opacity-90">
+            <span>Total earned: {user.total_earned.toFixed(4)} SOL</span>
+            <span>Redeemed: {user.redeemed.toFixed(4)} SOL</span>
+          </div>
+        </div>
+        <div className="space-y-2 rounded-2xl border border-amber-200 bg-amber-50 p-5 text-amber-950 shadow-sm">
+          <div className="text-xs font-semibold uppercase tracking-wider text-amber-800">Audit Escrow Hold</div>
+          <div className="text-3xl font-extrabold">{heldBalance.toFixed(4)} SOL</div>
+          <p className="text-xs leading-5 text-amber-900">
+            Unlocks automatically every 3 verified solo tasks; slashed &amp; refunded to enterprise if honeypot fails
+          </p>
         </div>
       </div>
       <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
