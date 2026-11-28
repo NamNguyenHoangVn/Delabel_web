@@ -28,7 +28,12 @@ export async function GET(req: Request) {
       ORDER BY RANDOM() LIMIT 1
     `).get(userId) as SampleRow | undefined;
     if (!testSample) {
-      return NextResponse.json({ task: null, phase: 'test', test_progress: { done, total: 20 } });
+      return NextResponse.json({
+        task: null,
+        remaining: 0,
+        phase: 'test',
+        test_progress: { done, total: 20 },
+      });
     }
     return NextResponse.json({
       task: { sample_id: testSample.id, text: testSample.text, option_a: testSample.option_a, option_b: testSample.option_b },
@@ -120,5 +125,10 @@ export async function GET(req: Request) {
     }
   }
 
-  return NextResponse.json({ task: null, phase: 'work', remaining_count: remainingCount });
+  return NextResponse.json({
+    task: null,
+    remaining: 0,
+    phase: 'work',
+    remaining_count: remainingCount,
+  });
 }

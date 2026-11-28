@@ -24,6 +24,7 @@ export interface TaskResponse {
   task: Task | null;
   phase: 'test' | 'work';
   test_progress?: { done: number; total: number };
+  remaining?: number;
   remaining_count?: number;
 }
 

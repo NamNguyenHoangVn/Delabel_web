@@ -1,9 +1,12 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { api } from '@/lib/api';
 import { AnswerResponse, Task, User } from '@/types/delabel';
+
+const FEEDBACK_DELAY_MS = 1200;
 
 export default function WorkPage() {
   const router = useRouter();
@@ -17,13 +20,16 @@ export default function WorkPage() {
   );
   const [user, setUser] = useState<User | null>(null);
   const [task, setTask] = useState<Task | null>(null);
+  const [availableTask, setAvailableTask] = useState<Task | null>(null);
+  const [availableTaskCount, setAvailableTaskCount] = useState(0);
   const [phase, setPhase] = useState<'test' | 'work'>('work');
   const [remainingCount, setRemainingCount] = useState<number>();
   const [testProgress, setTestProgress] = useState<{ done: number; total: number }>();
   const [testResult, setTestResult] = useState<AnswerResponse['test_result'] | null>(null);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
-  const [toast, setToast] = useState<{ type: 'paid' | 'pending' | 'error'; text: string; tx?: string | null } | null>(null);
+  const [toast, setToast] = useState<{ type: 'paid' | 'pending' | 'info' | 'error'; text: string; tx?: string | null } | null>(null);
+  const pollInFlight = useRef(false);
 
   const fetchNextTask = useCallback(async (uid: number) => {
     setLoading(true);
@@ -32,7 +38,9 @@ export default function WorkPage() {
       setTask(res.task);
       setPhase(res.phase);
       setTestProgress(res.test_progress);
-      setRemainingCount(res.remaining_count);
+      setRemainingCount(res.remaining_count ?? res.remaining);
+      setAvailableTask(null);
+      setAvailableTaskCount(0);
       if (res.task === null) setToast(null);
     } catch (err: unknown) {
       setToast({ type: 'error', text: err instanceof Error ? err.message : 'Could not load the next task.' });
@@ -51,26 +59,77 @@ export default function WorkPage() {
     void Promise.resolve().then(() => fetchNextTask(uid));
   }, [router, fetchNextTask]);
 
+  const checkForAvailableTask = useCallback(async () => {
+    if (!userId || pollInFlight.current) return;
+    pollInFlight.current = true;
+    try {
+      const res = await api.getTask(userId);
+      if (res.phase === 'work' && res.task) {
+        setAvailableTask(res.task);
+        setAvailableTaskCount(Math.max(1, res.remaining_count ?? res.remaining ?? 1));
+      }
+    } catch (err) {
+      console.error('Background task availability check failed:', err);
+    } finally {
+      pollInFlight.current = false;
+    }
+  }, [userId]);
+
+  useEffect(() => {
+    if (phase !== 'work' || loading || task || testResult || availableTask) return;
+
+    const timer = window.setInterval(() => {
+      void checkForAvailableTask();
+    }, 3000);
+    window.addEventListener('focus', checkForAvailableTask);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('focus', checkForAvailableTask);
+    };
+  }, [phase, loading, task, testResult, availableTask, checkForAvailableTask]);
+
   const handleAnswer = async (answer: 'A' | 'B') => {
     if (!userId || !task || submitting) return;
+    const answeredPhase = phase;
     setSubmitting(true);
     setToast(null);
     try {
       const res = await api.submitAnswer(userId, task.sample_id, answer);
-      const currentUser = await api.getUser(userId);
-      setUser(currentUser);
-      localStorage.setItem('delabel_user', JSON.stringify(currentUser));
+
+      // The answer endpoint commits the assignment and returns the persisted user row.
+      setUser(res.user);
+      localStorage.setItem('delabel_user', JSON.stringify(res.user));
       window.dispatchEvent(new Event('delabel-user-updated'));
+
       if (res.test_result?.finished) {
         setTestResult(res.test_result);
         setSubmitting(false);
         return;
       }
-      if (res.reward.status === 'paid') {
-        setToast({ type: 'paid', text: `+${res.reward.amount} SOL`, tx: res.reward.tx_signature });
-      } else if (res.reward.status === 'pending') {
-        setToast({ type: 'pending', text: 'Waiting for 2/3 consensus' });
+
+      if (answeredPhase === 'work') {
+        if (res.reward.status === 'paid') {
+          const isOnChain = Boolean(res.reward.tx_signature && !res.reward.tx_signature.startsWith('mock_'));
+          setToast({
+            type: 'paid',
+            text: `+${res.reward.amount} SOL${isOnChain ? ' • Verified On-Chain' : ''}`,
+            tx: res.reward.tx_signature,
+          });
+        } else if (res.reward.status === 'pending') {
+          setToast({
+            type: 'pending',
+            text: res.user.tier === 'newbie'
+              ? 'Submitted to 3-Person Consensus'
+              : 'Submitted for Trusted Review',
+          });
+        } else {
+          setToast({ type: 'info', text: 'Answer recorded. No payout was issued for this response.' });
+        }
+
+        await new Promise<void>((resolve) => window.setTimeout(resolve, FEEDBACK_DELAY_MS));
+        setToast(null);
       }
+
       await fetchNextTask(userId);
     } catch (err: unknown) {
       setToast({ type: 'error', text: err instanceof Error ? err.message : 'Could not submit your answer.' });
@@ -95,40 +154,49 @@ export default function WorkPage() {
     }
   };
 
-  const continueAsNewbie = () => {
+  const startPaidTasks = () => {
     setTestResult(null);
+    setToast(null);
     if (userId) void fetchNextTask(userId);
   };
 
+  const startAvailableTasks = () => {
+    if (!availableTask) return;
+    setTask(availableTask);
+    setRemainingCount(availableTaskCount);
+    setAvailableTask(null);
+    setAvailableTaskCount(0);
+  };
+
   if (testResult?.finished) {
+    const unlockedTier = testResult.passed ? 'Trusted Verified' : 'Newbie Tier';
+    const payoutRules = testResult.passed
+      ? 'Trusted tasks receive instant single approval and a 0.001 SOL base reward. Top 3 contributors earn 0.0015 SOL per task.'
+      : 'Newbie tasks use three-person consensus. Earn 0.001 SOL when at least 2 of 3 contributors agree.';
+
     return (
       <div className="mx-auto max-w-xl space-y-5 py-8 text-center">
         <div className={`rounded-2xl border p-7 ${testResult.passed ? 'border-emerald-200 bg-emerald-50 text-emerald-950' : 'border-amber-200 bg-amber-50 text-amber-950'}`}>
           <div className="mb-2 text-4xl">{testResult.passed ? '🎉' : '📝'}</div>
-          <h2 className="text-xl font-bold">{testResult.passed ? 'Trusted Verified unlocked' : 'Qualification not passed yet'}</h2>
-          <p className="mt-2 text-sm">
-            You scored <strong>{testResult.correct}/{testResult.total}</strong>. You need at least 18/20 to qualify.
+          <h2 className="text-xl font-bold">Qualification Test Complete</h2>
+          <p className="mt-3 text-lg">
+            Exact score: <strong>{testResult.correct}/{testResult.total}</strong>
           </p>
-          <p className="mt-2 text-xs opacity-80">
-            {testResult.passed
-              ? 'You can now label tasks with instant single-approval rewards.'
-              : 'Retake the qualification test any time, or continue earning as a Newbie.'}
+          <p className="mt-1 text-sm">
+            Unlocked tier: <strong>{unlockedTier}</strong>
           </p>
+          <p className="mt-3 text-sm leading-6">{payoutRules}</p>
         </div>
-        {testResult.passed ? (
-          <button onClick={continueAsNewbie} className="w-full rounded-xl bg-indigo-600 py-3.5 text-sm font-semibold text-white hover:bg-indigo-700">
-            Start earning SOL →
+        <div className={`flex flex-col gap-3 ${testResult.passed ? '' : 'sm:flex-row'}`}>
+          <button onClick={startPaidTasks} className="w-full rounded-xl bg-indigo-600 py-3.5 text-sm font-semibold text-white hover:bg-indigo-700">
+            Start Paid Tasks
           </button>
-        ) : (
-          <div className="space-y-3">
+          {!testResult.passed && (
             <button onClick={handleRetakeTest} className="w-full rounded-xl bg-amber-600 py-3.5 text-sm font-semibold text-white hover:bg-amber-700">
               Retake Qualification Test
             </button>
-            <button onClick={continueAsNewbie} className="w-full rounded-xl bg-slate-800 py-3.5 text-sm font-semibold text-white hover:bg-slate-900">
-              Continue as Newbie (3-Person Consensus)
-            </button>
-          </div>
-        )}
+          )}
+        </div>
       </div>
     );
   }
@@ -167,25 +235,25 @@ export default function WorkPage() {
       </div>
 
       {phase === 'work' && task !== null && remainingCount !== undefined && (
-        <div className="text-right text-xs font-semibold text-slate-500">
-          {remainingCount} available tasks remaining
+        <div className="flex items-center justify-between gap-3 text-xs font-semibold text-slate-500">
+          <span>{remainingCount} available tasks remaining</span>
+          <Link href="/" className="font-medium text-slate-500 underline decoration-slate-300 underline-offset-2 hover:text-indigo-700">
+            End Session / Back to Dashboard
+          </Link>
         </div>
       )}
 
       {toast && (
-        <div className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border px-4 py-3 text-sm font-semibold ${toast.type === 'paid' ? 'border-emerald-200 bg-emerald-50 text-emerald-900' : toast.type === 'pending' ? 'border-sky-200 bg-sky-50 text-sky-900' : 'border-rose-200 bg-rose-50 text-rose-900'}`}>
+        <div className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border px-4 py-3 text-sm font-semibold ${toast.type === 'paid' ? 'border-emerald-200 bg-emerald-50 text-emerald-900' : toast.type === 'pending' ? 'border-sky-200 bg-sky-50 text-sky-900' : toast.type === 'info' ? 'border-slate-200 bg-slate-50 text-slate-800' : 'border-rose-200 bg-rose-50 text-rose-900'}`}>
           <span>{toast.text}</span>
           {toast.type === 'paid' && toast.tx && (
             <span className="flex items-center gap-3">
               {toast.tx.startsWith('mock_') ? (
                 <span className="text-xs font-medium text-slate-600">Demo payout · not on-chain</span>
               ) : (
-                <>
-                  <span className="text-xs font-bold text-emerald-800">Verified On-Chain</span>
-                  <a href={`https://explorer.solana.com/tx/${toast.tx}?cluster=devnet`} target="_blank" rel="noreferrer" className="underline">
-                    View transaction ↗
-                  </a>
-                </>
+                <a href={`https://explorer.solana.com/tx/${toast.tx}?cluster=devnet`} target="_blank" rel="noreferrer" className="underline">
+                  View transaction ↗
+                </a>
               )}
             </span>
           )}
@@ -195,11 +263,37 @@ export default function WorkPage() {
       {loading ? (
         <div className="flex h-64 items-center justify-center rounded-2xl bg-slate-100 text-sm text-slate-500">Loading your next task…</div>
       ) : !task ? (
-        <div className="space-y-2 rounded-2xl border border-slate-200 bg-slate-50 py-16 text-center">
-          <div className="text-3xl">📭</div>
-          <p className="font-semibold text-slate-800">No tasks available right now</p>
-          <p className="text-xs text-slate-500">Check back soon for a new labeling batch.</p>
-        </div>
+        phase === 'work' ? (
+          availableTask ? (
+            <section className="space-y-4 rounded-2xl border border-indigo-200 bg-indigo-50 p-7 text-center shadow-sm">
+              <div className="text-3xl">✨</div>
+              <h2 className="text-xl font-bold text-indigo-950">
+                New Tasks Available! ({availableTaskCount} tasks ready)
+              </h2>
+              <p className="text-sm text-indigo-800">A new enterprise batch is ready for labeling.</p>
+              <button onClick={startAvailableTasks} className="w-full rounded-xl bg-indigo-700 py-3.5 text-sm font-bold text-white hover:bg-indigo-800">
+                Click to Start Labeling
+              </button>
+            </section>
+          ) : (
+            <section className="space-y-3 rounded-2xl border border-slate-200 bg-slate-50 px-6 py-14 text-center">
+              <div className="text-3xl">📭</div>
+              <h2 className="text-lg font-bold text-slate-900">No Tasks Available Right Now</h2>
+              <p className="mx-auto max-w-md text-sm leading-6 text-slate-600">
+                Your earned SOL and progress are saved on-chain/database. Waiting for new enterprise batches...
+              </p>
+              <Link href="/company" className="inline-flex rounded-xl bg-violet-700 px-5 py-3 text-sm font-bold text-white hover:bg-violet-800">
+                Go to Enterprise Sandbox
+              </Link>
+            </section>
+          )
+        ) : (
+          <section className="space-y-3 rounded-2xl border border-slate-200 bg-slate-50 px-6 py-14 text-center">
+            <h2 className="text-lg font-bold text-slate-900">Qualification question unavailable</h2>
+            <p className="text-sm text-slate-600">Please try again shortly.</p>
+            {userId && <button onClick={() => void fetchNextTask(userId)} className="rounded-lg bg-indigo-700 px-4 py-2 text-sm font-semibold text-white">Try again</button>}
+          </section>
+        )
       ) : (
         <section className="space-y-4">
           <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
