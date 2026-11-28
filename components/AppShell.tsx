@@ -151,6 +151,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
             </Link>
             {role === 'contributor' && user ? (
               <div className="flex flex-wrap items-center justify-end gap-2 text-[10px]">
+                <span className="font-semibold text-slate-800">{user.name}</span>
                 <span className={`px-2 py-0.5 rounded-full font-semibold ${user.tier === 'trusted' ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-200 text-slate-700'}`}>
                   {user.tier === 'trusted' ? 'Trusted Verified' : 'Newbie'}
                 </span>

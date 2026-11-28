@@ -15,6 +15,22 @@ import type { DelabelRole } from '@/lib/session';
 
 const SESSION_VERIFY_TIMEOUT_MS = 10_000;
 
+function getSavedContributor(): User | null {
+  const savedUser = localStorage.getItem('delabel_user');
+  if (!savedUser) return null;
+
+  try {
+    const user = JSON.parse(savedUser) as Partial<User>;
+    if (typeof user.id !== 'number' || typeof user.name !== 'string' || !user.name.trim()) {
+      return null;
+    }
+    return user as User;
+  } catch (err) {
+    console.error('Could not read the saved contributor profile:', err);
+    return null;
+  }
+}
+
 export default function LoginPage() {
   const router = useRouter();
   const [name, setName] = useState('');
@@ -37,6 +53,7 @@ export default function LoginPage() {
     if (!savedRole && !savedUserId && !savedCompanyId) return;
 
     void Promise.resolve().then(async () => {
+      if (savedRole === 'contributor') setCurrentUser(getSavedContributor());
       setCheckingSession(true);
       const controller = new AbortController();
       const timeoutId = window.setTimeout(() => controller.abort(), SESSION_VERIFY_TIMEOUT_MS);
@@ -77,7 +94,7 @@ export default function LoginPage() {
       const role = getDelabelRole();
       setSessionRole(role);
       setCheckingSession(false);
-      if (role !== 'contributor') setCurrentUser(null);
+      setCurrentUser(role === 'contributor' ? getSavedContributor() : null);
     };
     window.addEventListener(SESSION_CHANGE_EVENT, syncSession);
     return () => window.removeEventListener(SESSION_CHANGE_EVENT, syncSession);
@@ -192,11 +209,11 @@ export default function LoginPage() {
         </p>
       </div>
 
-      {sessionRole === 'contributor' && (
+      {sessionRole === 'contributor' && currentUser && (
         <div className="flex flex-col justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm sm:flex-row sm:items-center">
           <p className="text-emerald-900">
-            Signed in as <strong>{currentUser?.name ?? 'Contributor'}</strong>
-            {currentUser && <> · {currentUser.tier === 'trusted' ? 'Trusted Verified' : 'Newbie'}</>}
+            Signed in as <strong>{currentUser.name}</strong>
+            {' · '}{currentUser.tier === 'trusted' ? 'Trusted Verified' : 'Newbie'}
           </p>
           <button onClick={() => router.push('/work')} className="rounded-lg bg-emerald-700 px-3 py-2 font-semibold text-white hover:bg-emerald-800">
             Continue working
