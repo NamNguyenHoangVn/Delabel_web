@@ -95,7 +95,6 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   const hasValidUserId = savedUserId !== null && Number.isInteger(Number(savedUserId)) && Number(savedUserId) > 0;
   const hasValidCompanyId = savedCompanyId !== null && Number.isInteger(Number(savedCompanyId)) && Number(savedCompanyId) > 0;
   const unlockedBalance = user?.unlocked_balance ?? 0;
-  const heldBalance = user?.held_balance ?? 0;
   const hasRouteSession =
     (!isContributorPage || (role === 'contributor' && hasValidUserId)) &&
     (!isCompanyPage || (role === 'enterprise' && hasValidCompanyId));
@@ -144,39 +143,36 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     <div className="min-h-screen bg-slate-100 flex justify-center">
       <div className={`w-full ${pathname === '/' ? 'max-w-3xl' : 'max-w-md'} bg-white min-h-screen flex flex-col shadow-sm border-x border-slate-200`}>
         <header className="sticky top-0 z-10 bg-white/95 backdrop-blur border-b border-slate-200 px-4 py-3">
-          <div className="flex items-center justify-between">
-            <Link href="/" className="font-extrabold text-lg tracking-tight text-indigo-600">
+          <div className="flex items-center justify-between gap-2">
+            <Link href="/" className="shrink-0 font-extrabold text-lg tracking-tight text-indigo-600">
               DeLabel
               {process.env.NEXT_PUBLIC_MOCK === '1' && (
                 <span className="ml-1.5 text-[10px] bg-amber-100 text-amber-800 px-1.5 py-0.5 rounded">MOCK</span>
               )}
             </Link>
-            {role === 'contributor' && user ? (
-              <div className="flex flex-wrap items-center justify-end gap-2 text-[10px]">
-                <span className="font-semibold text-slate-800">{user.name}</span>
-                <span className={`px-2 py-0.5 rounded-full font-semibold ${user.tier === 'trusted' ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-200 text-slate-700'}`}>
-                  {user.tier === 'trusted' ? 'Trusted Verified' : 'Newbie'}
+            {role === 'contributor' ? (
+              <div className="flex min-w-0 items-center justify-end gap-2 text-[10px]">
+                <span className="max-w-[5.5rem] truncate text-right font-semibold text-slate-800">
+                  {user?.name ?? 'Loading…'}
                 </span>
-                <span className="font-medium text-slate-700">Score {Math.round(user.score * 100)}%</span>
-                <span className="text-orange-600 font-semibold">Streak 🔥{user.streak}</span>
-                <span className="bg-indigo-50 text-indigo-700 font-semibold px-2 py-0.5 rounded">{unlockedBalance.toFixed(3)} SOL</span>
-                {heldBalance > 0 && (
-                  <span
-                    title={`${heldBalance.toFixed(3)} SOL held in Audit Escrow`}
-                    className="rounded-full bg-amber-50 px-2 py-0.5 font-semibold text-amber-800"
-                  >
-                    Audit Escrow {heldBalance.toFixed(3)} SOL
-                  </span>
-                )}
+                <span className="shrink-0 whitespace-nowrap rounded-lg bg-indigo-50 px-2 py-1 font-semibold text-indigo-700">
+                  {unlockedBalance.toFixed(3)} SOL
+                </span>
+                <button
+                  type="button"
+                  onClick={signOut}
+                  className="shrink-0 whitespace-nowrap rounded-lg border border-slate-200 px-2 py-1 text-[10px] font-semibold text-slate-700 hover:bg-slate-50"
+                >
+                  Sign Out
+                </button>
               </div>
+            ) : role === 'enterprise' ? (
+              <button type="button" onClick={signOut} className="shrink-0 whitespace-nowrap text-sm font-semibold text-indigo-600 hover:underline">
+                Sign Out
+              </button>
             ) : !role ? (
               <span className="text-xs text-slate-400">Not signed in</span>
             ) : null}
-            {role && (
-              <button type="button" onClick={signOut} className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50">
-                Sign Out
-              </button>
-            )}
           </div>
         </header>
         <main className="flex-1 p-4 pb-24">{children}</main>

@@ -208,7 +208,6 @@ export default function WorkPageClient() {
   }
 
   const questionNumber = testProgress ? Math.min(testProgress.done + 1, testProgress.total) : 1;
-  const unlockedBalance = user?.unlocked_balance ?? 0;
   const heldBalance = user?.held_balance ?? 0;
   const modeBanner = phase === 'test'
     ? `Entry Qualification Test (Question ${questionNumber}/20) — Score 18/20+ to unlock Trusted Verified status & instant SOL payouts`
@@ -220,25 +219,16 @@ export default function WorkPageClient() {
     <div className="mx-auto max-w-2xl space-y-5 py-4">
       {user && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-sm">
-          <div className="flex items-center gap-2">
+          <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
             <span className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${user.tier === 'trusted' ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-700'}`}>
               {user.tier === 'trusted' ? 'Trusted Verified' : 'Newbie'}
             </span>
             <span className="text-xs font-semibold text-slate-700">Score {Math.round(user.score * 100)}%</span>
             <span className="text-xs font-semibold text-orange-700">🔥 {user.streak}</span>
           </div>
-          <div className="flex flex-col items-end gap-1">
-            <span className="rounded-lg bg-indigo-50 px-3 py-1.5 text-xs font-bold text-indigo-800">
-              {unlockedBalance.toFixed(3)} SOL
-            </span>
-            {heldBalance > 0 && (
-              <span
-                title={`${heldBalance.toFixed(3)} SOL held in Audit Escrow`}
-                className="rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-800"
-              >
-                Audit Escrow {heldBalance.toFixed(3)} SOL
-              </span>
-            )}
+          <div className="shrink-0 text-right">
+            <p className="text-xs font-bold text-amber-800">Audit Escrow: {heldBalance.toFixed(3)} SOL</p>
+            <p className="mt-0.5 text-[10px] text-slate-500">Unlocks every 3 verified tasks</p>
           </div>
         </div>
       )}
