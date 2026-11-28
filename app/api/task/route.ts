@@ -94,7 +94,7 @@ export async function GET(req: Request) {
         AND (mode IS NULL OR mode = 'single')
         AND id NOT IN (SELECT sample_id FROM assignments)
       ORDER BY id ASC LIMIT 1
-    `).get(userId) as SampleRow | undefined;
+    `).get() as SampleRow | undefined;
     if (singleSample) {
       if (!singleSample.mode) db.prepare("UPDATE samples SET mode = 'single' WHERE id = ?").run(singleSample.id);
       return NextResponse.json({
