@@ -3,11 +3,25 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { api } from '@/lib/api';
-import { User } from '@/types/delabel';
+import { TaskHistoryEntry, User } from '@/types/delabel';
+
+function historyStatusClass(status: TaskHistoryEntry['payout_status']): string {
+  switch (status) {
+    case 'Unlocked':
+      return 'bg-emerald-100 text-emerald-800';
+    case 'Audit Hold':
+      return 'bg-amber-100 text-amber-900';
+    case 'Slashed':
+      return 'bg-rose-100 text-rose-800';
+    case 'Pending Consensus':
+      return 'bg-sky-100 text-sky-800';
+  }
+}
 
 export default function WalletPageClient() {
   const router = useRouter();
   const [user, setUser] = useState<User | null>(null);
+  const [history, setHistory] = useState<TaskHistoryEntry[]>([]);
   const [amount, setAmount] = useState('0.005');
   const [voucherCode, setVoucherCode] = useState('');
   const [copied, setCopied] = useState(false);
@@ -16,8 +30,9 @@ export default function WalletPageClient() {
 
   const loadUser = useCallback(async (uid: number) => {
     try {
-      const res = await api.getMe(uid);
+      const res = await api.getUser(uid);
       setUser(res.user);
+      setHistory(res.history);
     } catch {
       router.replace('/');
     }
@@ -45,6 +60,7 @@ export default function WalletPageClient() {
     Number((user.unlocked_balance ?? user.total_earned - user.redeemed).toFixed(4))
   );
   const heldBalance = Math.max(0, Number((user.held_balance ?? 0).toFixed(4)));
+  const reputation = Math.round(user.score * 100);
 
   const handleRedeem = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -82,7 +98,7 @@ export default function WalletPageClient() {
 
   return (
     <div className="space-y-5 pt-2">
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid gap-3 sm:grid-cols-3">
         <div className="space-y-3 rounded-2xl bg-gradient-to-br from-indigo-600 to-violet-600 p-5 text-white shadow-sm">
           <div className="text-xs uppercase tracking-wider opacity-80">Available to Withdraw</div>
           <div className="text-3xl font-extrabold">{available.toFixed(4)} SOL</div>
@@ -98,7 +114,58 @@ export default function WalletPageClient() {
             Unlocks automatically every 3 verified solo tasks; slashed &amp; refunded to enterprise if honeypot fails
           </p>
         </div>
+        <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+          <div className="text-xs font-semibold uppercase tracking-wider text-slate-500">Tasks Done &amp; Reputation</div>
+          <div className="text-3xl font-extrabold text-slate-900">{user.answered_count}</div>
+          <div className="flex items-center justify-between border-t border-slate-100 pt-2 text-xs">
+            <span className="text-slate-500">Completed tasks</span>
+            <span className="font-bold text-indigo-700">{reputation}% reputation</span>
+          </div>
+        </div>
       </div>
+      <section className="space-y-3">
+        <div>
+          <h2 className="text-base font-bold text-slate-900">Task &amp; Earnings History</h2>
+          <p className="mt-1 text-xs text-slate-500">Your 20 most recent labeling tasks and payout statuses.</p>
+        </div>
+        <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
+          {history.length === 0 ? (
+            <p className="px-4 py-8 text-center text-sm text-slate-500">No task history yet.</p>
+          ) : (
+            <table className="w-full min-w-[36rem] text-left text-sm">
+              <thead className="bg-slate-50 text-[11px] uppercase tracking-wide text-slate-500">
+                <tr>
+                  <th scope="col" className="px-4 py-3 font-semibold">Prompt</th>
+                  <th scope="col" className="px-4 py-3 font-semibold">Chosen Option</th>
+                  <th scope="col" className="px-4 py-3 font-semibold">Reward</th>
+                  <th scope="col" className="px-4 py-3 font-semibold">Status</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {history.map((item) => (
+                  <tr key={item.id}>
+                    <td className="max-w-[16rem] px-4 py-3">
+                      <p className="line-clamp-2 font-medium text-slate-800">{item.prompt_text}</p>
+                      <time className="mt-1 block text-[10px] text-slate-400" dateTime={item.created_at}>
+                        {item.created_at}
+                      </time>
+                    </td>
+                    <td className="px-4 py-3 text-slate-700">Option {item.chosen_label}</td>
+                    <td className="whitespace-nowrap px-4 py-3 font-semibold text-slate-800">
+                      {item.amount_sol > 0 ? `${item.amount_sol.toFixed(4)} SOL` : '—'}
+                    </td>
+                    <td className="px-4 py-3">
+                      <span className={`whitespace-nowrap rounded-full px-2.5 py-1 text-[11px] font-semibold ${historyStatusClass(item.payout_status)}`}>
+                        {item.payout_status}
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
+      </section>
       <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
         <div className="text-xs text-slate-500">Reward wallet (Solana Devnet)</div>
         <div className="text-xs font-mono text-slate-800 break-all">{user.wallet_address}</div>

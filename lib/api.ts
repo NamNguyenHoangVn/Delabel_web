@@ -3,6 +3,7 @@ import {
   CompanyResultsResponse,
   LeaderboardRow,
   TaskResponse,
+  TaskHistoryEntry,
   User,
 } from '@/types/delabel';
 
@@ -40,9 +41,8 @@ export const api = {
     return request(`/api/me?user_id=${user_id}`, { signal });
   },
 
-  async getUser(user_id: number): Promise<User> {
-    const res = await request<{ user: User }>(`/api/user?user_id=${user_id}`);
-    return res.user;
+  async getUser(user_id: number): Promise<{ user: User; history: TaskHistoryEntry[] }> {
+    return request(`/api/user?user_id=${user_id}`);
   },
 
   async getTask(user_id: number, excludeSampleIds: number[] = []): Promise<TaskResponse> {

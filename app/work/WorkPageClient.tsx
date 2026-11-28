@@ -40,6 +40,7 @@ export default function WorkPageClient() {
   const [submitting, setSubmitting] = useState(false);
   const [taskTransitioning, setTaskTransitioning] = useState(false);
   const [toast, setToast] = useState<WorkToast | null>(null);
+  const [showReputationInfo, setShowReputationInfo] = useState(false);
   const pollInFlight = useRef(false);
   const pendingSampleIds = useRef(new Set<number>());
   const toastTimer = useRef<number | null>(null);
@@ -62,6 +63,15 @@ export default function WorkPageClient() {
   useEffect(() => () => {
     if (toastTimer.current !== null) window.clearTimeout(toastTimer.current);
   }, []);
+
+  useEffect(() => {
+    if (!showReputationInfo) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setShowReputationInfo(false);
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [showReputationInfo]);
 
   const fetchNextTask = useCallback(async (uid: number) => {
     setLoading(true);
@@ -325,41 +335,83 @@ export default function WorkPageClient() {
 
   const questionNumber = testProgress ? Math.min(testProgress.done + 1, testProgress.total) : 1;
   const heldBalance = user?.held_balance ?? 0;
-  const batchProgress = user?.tier === 'trusted' ? user.streak % 3 : 0;
+  const batchProgress = user?.tier === 'trusted'
+    ? (user.solo_streak ?? user.streak) % 3
+    : 0;
   const modeBanner = phase === 'test'
     ? `Entry Qualification Test (Question ${questionNumber}/20) — Score 18/20+ to unlock Trusted Verified status & instant SOL payouts`
-    : user?.tier === 'trusted'
-      ? null
-      : 'Newbie Tier • 3-Person Consensus (Earn 0.001 SOL when 2/3 labelers match)';
+    : null;
 
   return (
     <div className="mx-auto max-w-2xl space-y-5 py-4">
       {user && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-sm">
-          <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 shadow-sm">
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
             <span className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${user.tier === 'trusted' ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-700'}`}>
               {user.tier === 'trusted' ? 'Trusted Verified' : 'Newbie'}
             </span>
-            <span className="text-xs font-semibold text-slate-700">Score {Math.round(user.score * 100)}%</span>
-            <span className="text-xs font-semibold text-orange-700">🔥 {user.streak}</span>
+            <button
+              type="button"
+              onClick={() => setShowReputationInfo(true)}
+              aria-haspopup="dialog"
+              aria-expanded={showReputationInfo}
+              className="text-xs font-semibold text-indigo-700 underline decoration-indigo-300 underline-offset-2 hover:text-indigo-900"
+            >
+              Reputation: {Math.round(user.score * 100)}%
+            </button>
           </div>
-          <div className="shrink-0 text-right">
-            <p className="text-xs font-bold text-amber-800">Audit Escrow: {heldBalance.toFixed(3)} SOL</p>
-            <p className="mt-0.5 text-[10px] text-slate-500">Unlocks every 3 verified tasks</p>
-            {user.tier === 'trusted' && (
-              <div className="mt-1 flex items-center justify-end gap-1.5">
-                <span className="text-[10px] font-semibold text-slate-600">Batch Progress: {batchProgress}/3</span>
-                <span className="inline-flex items-center gap-0.5" aria-hidden="true">
-                  {[1, 2, 3].map((step) => (
-                    <span
-                      key={step}
-                      className={`h-1.5 w-3 rounded-full ${step <= batchProgress ? 'bg-amber-500' : 'bg-slate-200'}`}
-                    />
-                  ))}
-                </span>
+          <p className="shrink-0 text-right text-xs font-semibold text-slate-700">
+            {user.tier === 'trusted'
+              ? <>Audit Escrow: {heldBalance.toFixed(3)} SOL ({batchProgress}/3 to unlock)</>
+              : <>Tasks Done: {user.answered_count} (2-of-3 consensus)</>}
+          </p>
+        </div>
+      )}
+
+      {showReputationInfo && (
+        <div
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/40 p-4"
+          onClick={() => setShowReputationInfo(false)}
+        >
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="reputation-dialog-title"
+            className="w-full max-w-md space-y-4 rounded-2xl bg-white p-5 shadow-xl"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <h2 id="reputation-dialog-title" className="text-lg font-bold text-slate-900">
+                  Reputation &amp; quality checks
+                </h2>
+                <p className="mt-1 text-sm text-slate-600">
+                  Accuracy keeps labeling reliable and determines contributor tier.
+                </p>
               </div>
-            )}
-          </div>
+              <button
+                type="button"
+                onClick={() => setShowReputationInfo(false)}
+                aria-label="Close reputation details"
+                className="rounded-lg px-2 py-1 text-lg leading-none text-slate-500 hover:bg-slate-100"
+              >
+                ×
+              </button>
+            </div>
+            <ul className="space-y-3 text-sm leading-5 text-slate-700">
+              <li><strong>Trusted threshold:</strong> score at least 90% on the 20-question qualification test.</li>
+              <li><strong>Demotion:</strong> a reputation score below 85% demotes Trusted contributors to Newbie.</li>
+              <li><strong>Honeypots:</strong> 10% of tasks are quality checks with known answers.</li>
+              <li><strong>Random audits:</strong> 15% of Trusted solo labels are selected for review.</li>
+            </ul>
+            <button
+              type="button"
+              onClick={() => setShowReputationInfo(false)}
+              className="w-full rounded-xl bg-indigo-600 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700"
+            >
+              Close
+            </button>
+          </section>
         </div>
       )}
 

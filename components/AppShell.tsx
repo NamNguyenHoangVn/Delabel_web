@@ -155,8 +155,12 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                 <span className="max-w-[5.5rem] truncate text-right font-semibold text-slate-800">
                   {user?.name ?? 'Loading…'}
                 </span>
-                <span className="shrink-0 whitespace-nowrap rounded-lg bg-indigo-50 px-2 py-1 font-semibold text-indigo-700">
-                  {unlockedBalance.toFixed(3)} SOL
+                <span
+                  title="Available to withdraw"
+                  aria-label={`${unlockedBalance.toFixed(3)} SOL available to withdraw`}
+                  className="shrink-0 whitespace-nowrap rounded-lg bg-indigo-50 px-2 py-1 font-semibold text-indigo-700"
+                >
+                  Available {unlockedBalance.toFixed(3)} SOL
                 </span>
                 <button
                   type="button"

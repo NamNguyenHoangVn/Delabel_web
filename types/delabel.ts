@@ -8,11 +8,21 @@ export interface User {
   score: number;
   answered_count: number;
   streak: number;
+  solo_streak?: number;
   total_earned: number;
   redeemed: number;
   test_passed_at: string | null;
   unlocked_balance?: number;
   held_balance?: number;
+}
+
+export interface TaskHistoryEntry {
+  id: number;
+  prompt_text: string;
+  chosen_label: 'A' | 'B';
+  amount_sol: number;
+  payout_status: 'Unlocked' | 'Audit Hold' | 'Pending Consensus' | 'Slashed';
+  created_at: string;
 }
 
 export interface Task {
