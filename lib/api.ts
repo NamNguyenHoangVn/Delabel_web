@@ -1,0 +1,105 @@
+import {
+  AnswerResponse,
+  CompanyResultsResponse,
+  LeaderboardRow,
+  TaskResponse,
+  User,
+} from '@/types/delabel';
+
+const IS_MOCK = process.env.NEXT_PUBLIC_MOCK === '1';
+
+async function request<T>(url: string, options?: RequestInit): Promise<T> {
+  const res = await fetch(url, {
+    headers: { 'Content-Type': 'application/json' },
+    ...options,
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || 'Unable to reach the server.');
+  return data as T;
+}
+
+export const api = {
+  async login(name: string, wallet_address: string): Promise<{ user: User }> {
+    return request('/api/login', {
+      method: 'POST',
+      body: JSON.stringify({ name, wallet_address }),
+    });
+  },
+
+  async getMe(user_id: number): Promise<{ user: User }> {
+    return request(`/api/me?user_id=${user_id}`);
+  },
+
+  async getUser(user_id: number): Promise<User> {
+    const res = await request<{ user: User }>(`/api/me?user_id=${user_id}`);
+    return res.user;
+  },
+
+  async getTask(user_id: number): Promise<TaskResponse> {
+    const response = await request<TaskResponse>(`/api/task?user_id=${user_id}`);
+    if (IS_MOCK && response.phase === 'work') {
+      return { ...response, remaining_count: response.remaining_count ?? 30 };
+    }
+    return response;
+  },
+
+  async submitAnswer(
+    user_id: number,
+    sample_id: number,
+    answer: 'A' | 'B'
+  ): Promise<AnswerResponse> {
+    return request('/api/answer', {
+      method: 'POST',
+      body: JSON.stringify({ user_id, sample_id, answer }),
+    });
+  },
+
+  async resetTest(user_id: number): Promise<{ user: User }> {
+    return request('/api/test/reset', {
+      method: 'POST',
+      body: JSON.stringify({ user_id }),
+    });
+  },
+
+  async getLeaderboard(): Promise<{ rows: LeaderboardRow[] }> {
+    return request('/api/leaderboard');
+  },
+
+  async redeem(
+    user_id: number,
+    amount: number
+  ): Promise<{ voucher_code: string; user: User }> {
+    return request('/api/redeem', {
+      method: 'POST',
+      body: JSON.stringify({ user_id, amount }),
+    });
+  },
+
+  async createCompany(name: string): Promise<{ company: { id: number; name: string; balance: number } }> {
+    return request('/api/company/create', {
+      method: 'POST',
+      body: JSON.stringify({ name }),
+    });
+  },
+
+  async fundCompany(company_id: number, amount: number): Promise<{ balance: number }> {
+    return request('/api/company/fund', {
+      method: 'POST',
+      body: JSON.stringify({ company_id, amount }),
+    });
+  },
+
+  async uploadSamples(
+    company_id: number,
+    samples: Array<{ text: string; option_a: string; option_b: string }>
+  ): Promise<{ inserted: number }> {
+    return request('/api/company/upload', {
+      method: 'POST',
+      body: JSON.stringify({ company_id, samples }),
+    });
+  },
+
+  async getCompanyResults(company_id: number): Promise<CompanyResultsResponse> {
+    return request(`/api/company/results?company_id=${company_id}`);
+  },
+};

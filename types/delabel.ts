@@ -1,0 +1,76 @@
+export type Tier = 'newbie' | 'trusted';
+
+export interface User {
+  id: number;
+  name: string;
+  wallet_address: string;
+  tier: Tier;
+  score: number;
+  answered_count: number;
+  streak: number;
+  total_earned: number;
+  redeemed: number;
+  test_passed_at: string | null;
+}
+
+export interface Task {
+  sample_id: number;
+  text: string;
+  option_a: string;
+  option_b: string;
+}
+
+export interface TaskResponse {
+  task: Task | null;
+  phase: 'test' | 'work';
+  test_progress?: { done: number; total: number };
+  remaining_count?: number;
+}
+
+export interface AnswerResponse {
+  accepted: true;
+  reward: {
+    status: 'paid' | 'pending' | 'none';
+    amount: number;
+    tx_signature: string | null;
+  };
+  user: User;
+  test_result?: {
+    finished: boolean;
+    correct: number;
+    total: number;
+    passed: boolean;
+  };
+}
+
+export interface LeaderboardRow {
+  rank: number;
+  user_id: number;
+  display: string;
+  tier: Tier;
+  score: number;
+  answered_count: number;
+  streak: number;
+  total_earned: number;
+}
+
+export interface CompanySample {
+  id: number;
+  text: string;
+  mode: 'triple' | 'single' | null;
+  status: 'open' | 'approved' | 'flagged';
+  final_label: 'A' | 'B' | null;
+  confidence: number | null;
+  assignment_count?: number;
+}
+
+export interface CompanyResultsResponse {
+  balance: number;
+  stats: {
+    total: number;
+    approved: number;
+    open: number;
+    flagged: number;
+  };
+  samples: CompanySample[];
+}
