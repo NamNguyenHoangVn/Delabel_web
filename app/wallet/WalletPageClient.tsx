@@ -110,7 +110,7 @@ export default function WalletPageClient() {
   };
 
   return (
-    <div className="mx-auto max-w-2xl space-y-5 px-4 pt-6 pb-28">
+    <div className="mx-auto max-w-2xl space-y-5 px-4 pt-6">
       <div className="grid grid-cols-1 gap-3">
         <div className="flex items-center justify-between gap-4 rounded-2xl bg-gradient-to-br from-indigo-600 to-violet-600 p-5 text-white shadow-sm">
           <div className="min-w-0 flex-1">
@@ -193,7 +193,7 @@ export default function WalletPageClient() {
       <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
         <div className="text-xs text-slate-500">Reward wallet (Solana Devnet)</div>
         <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0 flex-1 break-all font-mono text-xs text-slate-800">{user.wallet_address}</div>
+          <div className="min-w-0 flex-1 break-all font-mono text-xs leading-relaxed text-slate-800">{user.wallet_address}</div>
           <button
             type="button"
             onClick={() => void handleCopyWallet()}
@@ -209,9 +209,9 @@ export default function WalletPageClient() {
           <h2 className="font-bold text-base text-slate-900">Redeem AI Credits</h2>
           <p className="text-xs text-slate-500">Convert your SOL rewards into AI model credits.</p>
         </div>
-        <div className="flex gap-2">
+        <div className="grid grid-cols-3 gap-2 text-xs sm:text-sm">
           {['0.002', '0.005', '0.01'].map((preset) => (
-            <button key={preset} type="button" onClick={() => setAmount(preset)} className={`flex-1 py-2 rounded-lg text-xs font-semibold border ${amount === preset ? 'bg-indigo-50 border-indigo-600 text-indigo-700' : 'bg-white border-slate-200 text-slate-600'}`}>
+            <button key={preset} type="button" onClick={() => setAmount(preset)} className={`w-full py-2 rounded-lg text-xs sm:text-sm font-semibold border ${amount === preset ? 'bg-indigo-50 border-indigo-600 text-indigo-700' : 'bg-white border-slate-200 text-slate-600'}`}>
               {preset} SOL
             </button>
           ))}

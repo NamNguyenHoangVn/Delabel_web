@@ -141,8 +141,8 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   ];
 
   return (
-    <div className="min-h-screen bg-slate-100 flex justify-center">
-      <div className={`w-full ${pathname === '/' ? 'max-w-3xl' : isWalletPage ? 'max-w-5xl' : 'max-w-md'} bg-white min-h-screen flex flex-col shadow-sm border-x border-slate-200`}>
+    <div className="min-h-screen overflow-x-hidden bg-slate-100 flex justify-center">
+      <div className={`mx-auto flex min-h-screen w-full flex-col border-x border-slate-200 bg-white shadow-sm ${pathname === '/' ? 'max-w-3xl' : 'max-w-lg'}`}>
         <header className="sticky top-0 z-10 bg-white/95 backdrop-blur border-b border-slate-200 px-4 py-3">
           <div className="flex items-center justify-between gap-2">
             <Link href="/" className="shrink-0 font-extrabold text-lg tracking-tight text-indigo-600">
@@ -180,9 +180,9 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
             ) : null}
           </div>
         </header>
-        <main className={`flex-1 ${isWalletPage ? 'p-0' : 'p-4 pb-24'}`}>{children}</main>
+        <main className={`flex-1 overflow-x-hidden pb-36 ${isWalletPage ? 'px-0 pt-0' : 'p-4'}`}>{children}</main>
         {role === 'contributor' && (
-          <nav className={`fixed bottom-0 left-1/2 w-full ${pathname === '/' ? 'max-w-3xl' : 'max-w-md'} -translate-x-1/2 bg-white border-t border-slate-200 px-2 py-2 flex items-center justify-around`}>
+          <nav className={`fixed bottom-0 left-1/2 mx-auto w-full ${pathname === '/' ? 'max-w-3xl' : 'max-w-lg'} -translate-x-1/2 bg-white border-t border-slate-200 px-2 py-2 flex items-center justify-around`}>
             {navItems.map((item) => {
               const active = pathname === item.href;
               return (
