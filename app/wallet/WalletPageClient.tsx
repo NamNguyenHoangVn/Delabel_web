@@ -110,31 +110,34 @@ export default function WalletPageClient() {
   };
 
   return (
-    <div className="space-y-5 pt-2">
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <div className="space-y-3 rounded-2xl bg-gradient-to-br from-indigo-600 to-violet-600 p-5 text-white shadow-sm">
-          <div className="text-xs uppercase tracking-wider opacity-80">Available to Withdraw</div>
-          <div className="whitespace-nowrap text-2xl font-bold">{available.toFixed(4)} SOL</div>
-          <div className="mt-3 flex justify-between gap-4 border-t border-white/20 pt-3 text-xs opacity-90">
-            <span>Total Earned: {user.total_earned.toFixed(4)} SOL</span>
-            <span>Redeemed: {user.redeemed.toFixed(4)} SOL</span>
+    <div className="mx-auto max-w-2xl space-y-5 px-4 pt-6 pb-28">
+      <div className="grid grid-cols-1 gap-3">
+        <div className="flex items-center justify-between gap-4 rounded-2xl bg-gradient-to-br from-indigo-600 to-violet-600 p-5 text-white shadow-sm">
+          <div className="min-w-0 flex-1">
+            <div className="text-xs uppercase tracking-wider opacity-80">Available to Withdraw</div>
+            <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 border-t border-white/20 pt-3 text-xs opacity-90">
+              <span>Total Earned: {user.total_earned.toFixed(4)} SOL</span>
+              <span>Redeemed: {user.redeemed.toFixed(4)} SOL</span>
+            </div>
           </div>
+          <div className="shrink-0 whitespace-nowrap text-2xl font-bold">{available.toFixed(4)} SOL</div>
         </div>
-        <div className="space-y-2 rounded-2xl border border-amber-200 bg-amber-50 p-5 text-amber-950 shadow-sm">
-          <div className="text-xs font-semibold uppercase tracking-wider text-amber-800">Audit Escrow Hold</div>
-          <div className="whitespace-nowrap text-2xl font-bold">{heldBalance.toFixed(4)} SOL</div>
-          <p className="mt-3 text-xs leading-relaxed text-amber-900">
-            Unlocks automatically every 3 clean solo tasks. Slashed if audit/honeypot fails.
-          </p>
+        <div className="flex items-center justify-between gap-4 rounded-2xl border border-amber-200 bg-amber-50 p-5 text-amber-950 shadow-sm">
+          <div className="min-w-0 flex-1">
+            <div className="text-xs font-semibold uppercase tracking-wider text-amber-800">Audit Escrow Hold</div>
+            <p className="mt-2 text-xs leading-relaxed text-amber-900">
+              Unlocks automatically every 3 clean solo tasks. Slashed if audit/honeypot fails.
+            </p>
+          </div>
+          <div className="shrink-0 whitespace-nowrap text-2xl font-bold">{heldBalance.toFixed(4)} SOL</div>
         </div>
         <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-          <div className="text-xs font-semibold uppercase tracking-wider text-slate-500">Tasks Done &amp; Reputation</div>
-          <div className="mt-3 grid grid-cols-2 items-center gap-4">
-            <div>
+          <div className="grid grid-cols-2 divide-x divide-slate-100">
+            <div className="pr-4">
               <p className="text-2xl font-bold text-slate-900">{user.answered_count}</p>
               <p className="text-xs text-slate-500">Completed Tasks</p>
             </div>
-            <div className="min-w-0">
+            <div className="min-w-0 pl-4">
               <p className="text-2xl font-bold text-slate-900">{reputation}%</p>
               <p className="text-xs text-slate-500">Reputation Score</p>
               <span className={`mt-2 inline-flex max-w-full rounded-full px-2 py-1 text-[10px] font-semibold ${user.tier === 'trusted' ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-700'}`}>

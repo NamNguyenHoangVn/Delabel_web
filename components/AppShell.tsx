@@ -180,7 +180,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
             ) : null}
           </div>
         </header>
-        <main className="flex-1 p-4 pb-24">{children}</main>
+        <main className={`flex-1 ${isWalletPage ? 'p-0' : 'p-4 pb-24'}`}>{children}</main>
         {role === 'contributor' && (
           <nav className={`fixed bottom-0 left-1/2 w-full ${pathname === '/' ? 'max-w-3xl' : 'max-w-md'} -translate-x-1/2 bg-white border-t border-slate-200 px-2 py-2 flex items-center justify-around`}>
             {navItems.map((item) => {
