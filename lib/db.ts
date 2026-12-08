@@ -1,16 +1,21 @@
 import Database from 'better-sqlite3';
 import path from 'path';
+import { QUALIFICATION_QUESTIONS } from './seed-data';
 
-const dbPath = path.join(process.cwd(), 'data.db');
+const dbPath =
+  process.env.SQLITE_DB_PATH ||
+  (process.env.VERCEL ? path.join('/tmp', 'delabel.db') : path.join(process.cwd(), 'data.db'));
 const globalForDb = globalThis as unknown as { db?: Database.Database };
 
-export const db = globalForDb.db ?? new Database(dbPath);
+export const db = globalForDb.db ?? new Database(dbPath, { timeout: 5000 });
+globalForDb.db = db;
 
-if (process.env.NODE_ENV !== 'production') {
-  globalForDb.db = db;
+db.pragma('busy_timeout = 5000');
+try {
+  db.pragma('journal_mode = WAL');
+} catch {
+  // Ignore transient lock during concurrent build-time route collection.
 }
-
-db.pragma('journal_mode = WAL');
 
 db.exec(`
   CREATE TABLE IF NOT EXISTS users (
@@ -92,6 +97,42 @@ db.prepare(`
   SET status = 'unlocked'
   WHERE status NOT IN ('audit_hold', 'unlocked', 'slashed')
 `).run();
+
+function ensureDemoSeedData(): void {
+  const existingCompany = db
+    .prepare('SELECT id FROM companies WHERE name = ? ORDER BY id LIMIT 1')
+    .get('SaigonAI Labs') as { id: number } | undefined;
+
+  const companyId = existingCompany
+    ? existingCompany.id
+    : Number(
+        db
+          .prepare('INSERT INTO companies (name, balance, escrow_balance) VALUES (?, ?, ?)')
+          .run('SaigonAI Labs', 10.0, 10.0).lastInsertRowid
+      );
+
+  const testPoolCount = db
+    .prepare('SELECT COUNT(*) as count FROM samples WHERE in_test_pool = 1')
+    .get() as { count: number };
+
+  if (testPoolCount.count === 0) {
+    const insertQuestion = db.prepare(`
+      INSERT INTO samples (
+        company_id, text, option_a, option_b, mode, is_honeypot,
+        honeypot_answer, in_test_pool, status
+      ) VALUES (?, ?, ?, ?, NULL, 1, 'A', 1, 'open')
+    `);
+
+    const insertAll = db.transaction(() => {
+      for (const question of QUALIFICATION_QUESTIONS) {
+        insertQuestion.run(companyId, question.text, question.option_a, question.option_b);
+      }
+    });
+    insertAll();
+  }
+}
+
+ensureDemoSeedData();
 export interface UserRow {
   id: number;
   name: string;
